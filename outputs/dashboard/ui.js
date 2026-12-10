@@ -1541,17 +1541,36 @@ byId('team-defect-title').textContent = activeTeam.department+' 불량';
 byId('defect-heading').textContent = activeTeam.department+' 불량 내역';
 byId('defect-details').setAttribute('aria-label',activeTeam.department+' 불량 상세 보기');
 for (const label of document.querySelectorAll('.team-department')) label.textContent = activeTeam.department;
-for (const factory of new Set(teams.map(team=>team.factory))) {
-  const group = node('div','','dashboard-team-group');
-  group.append(node('strong',factory));
-  for (const team of teams.filter(team=>team.factory===factory)) {
+const teamPicker = byId('dashboard-team-picker');
+const factoryOptions = node('div','','dashboard-team-group');
+const teamOptions = node('div','','dashboard-team-group');
+teamOptions.id = 'dashboard-team-options';
+teamOptions.setAttribute('role','group');
+const factories = [...new Set(teams.map(team=>team.factory))];
+
+function showFactory(factory) {
+  for (const button of factoryOptions.children) {
+    button.setAttribute('aria-pressed',String(button.textContent===factory));
+  }
+  teamOptions.setAttribute('aria-label',factory+' 생산반');
+  teamOptions.replaceChildren(...teams.filter(team=>team.factory===factory).map(team=>{
     const link = node('a','생산'+team.number+'반');
     link.href = team===defaultTeam ? '/' : '/?team='+team.id;
     if (team===activeTeam) link.setAttribute('aria-current','page');
-    group.append(link);
-  }
-  byId('dashboard-team-picker').append(group);
+    return link;
+  }));
 }
+
+for (const factory of factories) {
+  const button = node('button',factory);
+  button.type = 'button';
+  button.setAttribute('aria-controls',teamOptions.id);
+  button.addEventListener('click',()=>showFactory(factory));
+  factoryOptions.append(button);
+}
+teamPicker.append(factoryOptions,teamOptions);
+showFactory(activeTeam.factory);
+
 
 void load();
 setInterval(() => {
