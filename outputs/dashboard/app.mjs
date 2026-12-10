@@ -20,6 +20,7 @@ if (!Number.isInteger(port) || port<1 || port>65535) throw new Error('Invalid da
 const host = '127.0.0.1:'+port;
 const origin = 'http://'+host;
 const configPath = join(base,'erp.config.json');
+const erpSetupMessage = '이 PC의 ERP 설정이 없습니다. 현황판 폴더에서 setup-erp.cmd를 실행하세요.';
 const readJson = async path => JSON.parse((await readFile(path,'utf8')).replace(/^\uFEFF/,''));
 const publishSettings = join(process.env.LOCALAPPDATA ?? base,'DangjinDashboardPublication','settings.json');
 const publishScript = join(base,'..','..','work','sync-portable-dashboard.ps1');
@@ -148,6 +149,7 @@ async function createDashboard(team) {
       let productionSaved = false;
       const metricErrors = [];
       const context = session ?? await getErpContext();
+      if (!batchToken) await context.pages()[0]?.bringToFront();
       const rows = await withErpScope(team,()=>collect(config,profile,day,{
         context,planningDay,
         plannedCenters:actualDay=>registeredProduction.report(actualDay,actualDay).rows
@@ -179,7 +181,7 @@ async function createDashboard(team) {
       history.finish(token,result.status,result.message);
       return result;
     } catch (error) {
-      const message = error.code === 'ENOENT' ? 'ERP 연동 설정이 필요합니다.' : error.message.split('\n')[0].slice(0,220);
+      const message = error.code === 'ENOENT' ? erpSetupMessage : error.message.split('\n')[0].slice(0,220);
       store.failure(day,message);
       if (planningDay) metrics.get('planning').failure(planningDay,message);
       history.finish(token,'error',message);
@@ -200,17 +202,14 @@ async function createDashboard(team) {
     openingLogin = true;
     let context;
     try {
-      const config = await readJson(configPath).catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-        return readJson(join(base,'erp.example.json'));
-      });
+      const config = await readJson(configPath);
       context = await getErpContext();
       const page = context.pages()[0] ?? await context.newPage();
       await page.goto(config.url,{waitUntil:'domcontentloaded',timeout:25000});
       return {status:'ok',message:'전용 Chrome에서 ERP에 로그인한 뒤 창을 열어 두세요.'};
-    } catch {
+    } catch (error) {
       await context?.close().catch(() => {});
-      return {status:'error',message:'ERP 로그인 창을 열 수 없습니다. Chrome와 ERP 접속 상태를 확인하세요.'};
+      return {status:'error',message:error.code === 'ENOENT' ? erpSetupMessage : 'ERP 로그인 창을 열 수 없습니다. Chrome과 ERP 접속 상태를 확인하세요.'};
     } finally {
       openingLogin = false;
       erpLock.release(token);
