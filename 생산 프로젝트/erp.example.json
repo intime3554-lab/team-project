@@ -1,0 +1,22 @@
+{
+  "url": "https://erp.example.invalid",
+  "loginRequired": "",
+  "navigation": [],
+  "frame": "",
+  "scope": [
+    {"selector": "", "value": "당진공장"},
+    {"selector": "", "value": "생산1반"}
+  ],
+  "startDate": "",
+  "endDate": "",
+  "dateFormat": "YYYY-MM-DD",
+  "queryButton": "",
+  "queryResponsePath": "",
+  "queryResponseMethod": "POST",
+  "busy": "",
+  "empty": "",
+  "resultCount": "",
+  "table": {"headers": "", "rows": ""},
+  "columns": {"day": "", "code": "", "name": "", "unit": "", "quantity": ""},
+  "export": null
+}
