@@ -1,0 +1,14 @@
+﻿PASS 키워드 필터 / 비가동명만 검색
+PASS 누적 시간 내림차순
+PASS 복수 키워드 기록 한 번 집계
+PASS 소수 시간 파싱
+PASS 결과 없음
+PASS 잘못된 시간은 실패 처리
+PASS 기간 외 기록 거부
+PASS 음수 시간 거부
+PASS 중복 기록번호 거부
+PASS 당진공장 이외 기록 거부
+PASS 윤년 월 구간
+PASS 구간 경계 누락·중복 없음
+PASS 하루 조회 구간
+ALL TESTS PASSED

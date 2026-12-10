@@ -1,0 +1,38 @@
+{
+  "source_rows": 12819,
+  "matched_records": 1455,
+  "centers": 66,
+  "hours": "1199.48",
+  "top": [
+    {
+      "Name": "153K20 : KA4 MAIN RESO LINE",
+      "Count": 103,
+      "Hours": "143.19"
+    },
+    {
+      "Name": "151R40 : YD.XM F/L CTR LOCK SEAM'G",
+      "Count": 87,
+      "Hours": "81.54"
+    },
+    {
+      "Name": "153Q10 : MQ4 MAIN ASS'Y LINE",
+      "Count": 134,
+      "Hours": "65.13"
+    }
+  ],
+  "short_periods": [
+    {
+      "name": "\uc5b4\uc81c",
+      "source_rows": 51,
+      "matched_records": 6,
+      "hours": "2.58"
+    },
+    {
+      "name": "\ub2f9\uc6d4",
+      "source_rows": 383,
+      "matched_records": 38,
+      "hours": "21.56"
+    }
+  ],
+  "checks": "all imported rows, full ranks, both short-period ranks, cause totals, representative selection, year rejection"
+}

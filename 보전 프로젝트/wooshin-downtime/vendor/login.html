@@ -1,0 +1,528 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <title>K-System Ace</title>
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1; charset=utf-8" version="6.1.4.1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+    <link rel="shortcut icon" href="/Images/favGenuineW.ico">
+    <link rel="stylesheet" type="text/css" href="/Content/CSS/Style_Ace.css?WBK230324002=1" />
+    <link rel="stylesheet" type="text/css" href="/Content/Common/global1.css?WBK230324002=1" />
+    <style type="text/css">
+        .tmpLog {
+            width: 50px;
+            height: 50px;
+            background-color: #fff;
+            position: absolute;
+            z-index: 999;
+        }
+    </style>
+    <script type="text/javascript" src="/Scripts/component/jquery-3.4.1.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/component/angular-1.7.9.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/component/cryptoJS.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/localDB.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/const.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/baseUtil.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/encryptionUtil.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/login.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/account.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/MainDic/main_dic1.min.js?WBK230324002=1"></script>
+    <script type="text/javascript" src="/Scripts/component/netfunnel.js?WBK230324002=1"></script>
+</head>
+<body ng-app="app" ng-controller="CompanyController">
+    <div class="loginWrap ">
+        <section class="loginInputArea" style=''>
+            <!-- 로그인 정보 영역 -->
+            <section id="loginForm" class="loginBox">
+                <!-- 로고(업체별로 logo.png 파일명 사용) -->
+                <h1>
+                    <img src="/Images/logoAce.gif?WBK230324002=1" alt="로고이미지" />
+                </h1>
+                <h2 class="accModeStatus" id="accModeStatus" style="display:none;">접근성모드 ON 상태입니다. <button class="modeToggle" id="btnAccToggle" ng-click="ChangeAccessMode()">접근성 모드 OFF</button></h2>
+
+                <form id="frm" method="post" role="form" onsubmit="SubmitBefore(event)" autocomplete="off">
+                    <input name="__RequestVerificationToken" type="hidden" value="oglPokSu-eOdNPRbHImJmc05mgJptPQGuRXlJH3INmW4UXfLFn4BJn7E5XVUl5XOvyAFl6xO1Hab4CxoRMC5YGOrGCCYxbpiRsJrq-WrpqY1" />
+                    <!--삼일다국어 520-->
+                    
+                    <p class="txtLoginMessageSamil">사용자 ID 및 비밀번호를 입력하고 아래 <b>LOGIN</b> 버튼을 클릭하십시오.</p>
+                    <!-- 법인 -->
+                    <div id="divCompany" style="display:none;" class="inputBox">
+                        <!--오류일 경우 class에 errorBox 추가-->
+                        <label class="readonly-wa" for="txtCompanyName" title="Company">CompanyName</label>
+                        <div class="inputLoginText selectCompany">
+                            <!--Company에 대한 Old 값 추가-->
+                            <input Value="" id="txtCompanyName" name="CompanyName" ng-dblclick="ClickCompanyName($event)" ng-keypress="($event.which === 13)?ClickCompanyName($event):0" placeHolder="법인명을 검색하세요" readonly="readonly" tabindex="-1" type="text" value="" />
+                            <div id="btnSearch" class="btnSearch" ng-click="ClickCompanyName($event)"><i></i></div>
+                        </div>
+                        <!--법인선택-->
+                        <section id="divCompanySetting" class="divComboCompany" style="display:none;">
+                            <div id="divScrollArea" class="scrollArea">
+                                <ul id="corpSelect" class="corpSelect">
+                                    <li ng-repeat="Item in CompanyLists" seq={{Item.CompanySeq}}>{{Item.CompanyName}}</li>
+                                </ul>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="inputBox" style="">
+                        <!--오류일 경우 class에 errorBox 추가-->
+                        <label class="readonly-wa" for="inputLoginId" title="ID">사용자ID</label>
+                        <div class="inputLoginText txtIDInfo">
+                            <input class="inputLoginText" data-val="true" data-val-required="사용자ID 필드가 필요합니다." id="inputLoginId" name="Email" placeholder="아이디" style="display:none;" type="text" value="" />
+                            <input type="text" id="txtLoginId" class="inputLoginText" placeholder="아이디" ng_blur="CheckID($event)" tabindex="1" value="" />
+                            <label for="txtLoginId" class="readonly-wa">아이디</label>
+                        </div>
+                    </div>
+                    <div class="inputBox password" style="">
+                        <label class="readonly-wa" for="inputLogin" title="PASSWORD">비밀번호</label>
+                        <div class="inputLoginText txtPwInfo">
+                            
+                            <input Value="" class="inputLoginText" id="inputLoginPwd" name="Password" placeholder="비밀번호" tabindex="2" type="password" />
+                            <label for="inputLoginPwd" class="readonly-wa">비밀번호</label>
+                        </div>
+                    </div>
+                    <!-- 퇴직자 사용자이름 입력란 -->
+                    <div class="inputBox" style="display:none">
+                        <label class="readonly-wa" for="inputLoginName" title="NAME">이름</label>
+                        <div class="inputLoginText txtIDInfo">
+                            <input Value="" class="inputLoginText" id="inputLoginName" name="Name" placeholder="이름" type="text" value="" />
+                            <label for="inputLoginName" class="readonly-wa">이름</label>
+                        </div>
+                    </div>
+                    <!-- 퇴직자 주민등록번호 입력란 -->
+                    <div class="inputBox password" style="display:none">
+                        <label class="readonly-wa" for="inputIdentity" title="PASSWORD">주민등록번호</label>
+                        <div class="inputLoginText txtPwInfo">
+                            <input Value="" class="inputLoginText" id="inputLoginIdentity" name="Identity" placeholder="주민등록번호" type="password" />
+                            <label for="inputLoginIdentity" class="readonly-wa">주민등록번호</label>
+                        </div>
+                    </div>
+                    <!--Policy2가 null이면 div가 안나와야함.-->
+                    <div style="margin:0 auto; position:relative; height:30px; width:300px; display:none;">
+                        <p class="txtAccountMsg"></p>
+                    </div>
+                    <!-- 로그인 오류안내 -->
+                    
+                    <p id="idCheckMsg" class="loginErrorTxt"></p>
+
+                    <!-- 아이디 저장 -->
+                    <div class="checkItem idSave" style="">
+                        <div class="checkbox">
+<input class="" data-val="true" data-val-required="로그인 정보 기억하기 필드가 필요합니다." id="RememberMe" name="RememberMe" style="-webkit-appearance: checkbox;" tabindex="-1" type="checkbox" value="true" /><input name="RememberMe" type="hidden" value="false" />                            <label class="" for="RememberMe">로그인 정보 기억하기</label>
+                        </div>
+                    </div>
+
+                    <div class="checkItem idEssLogin">
+                        <div class="checkbox" style="display:none">
+                            <input class="" data-val="true" data-val-required="LoginEssUser 필드가 필요합니다." id="LoginEssUser" name="LoginEssUser" style="-webkit-appearance: checkbox;" tabindex="-1" type="checkbox" value="true" /><input name="LoginEssUser" type="hidden" value="false" />
+                            <label class="" for="LoginEssUser">LoginEssUser</label>
+                        </div>
+                    </div>
+                    <div style="display:none;  width: 100%; margin-bottom: 20px; padding: 10px 20px; border-radius: 10px; background-color:rgba(180,180,180,.15);text-align:left">
+                        <p style="display: inline-block; width: 49%; color:#666; font-size:12px;"><input type="checkbox" id="chkEventStop" name="chkEventStop" style="-webkit-appearance: checkbox;" tabindex="-1" /><label for="chkEventStop"> Add BreakPoint</label></p>
+                        <p style="display: inline-block; width: 49%; color:#666; font-size:12px;"><input type="checkbox" id="chkServiceWFLog" name="chkServiceWFLog" style="-webkit-appearance: checkbox;" tabindex="-1" /><label for="chkServiceWFLog"> Service WF Log</label></p>
+                        <p style="display: inline-block; width: 49%; color:#666; font-size:12px;"><input type="checkbox" id="chkTraceLog" name="chkTraceLog" style="-webkit-appearance: checkbox;" tabindex="-1" /><label for="chkTraceLog"> Trace Log</label></p>
+                    </div>
+                    <!-- Login Btn -->
+                    <div>
+                        <input type="submit" value="LOGIN" class="loginBtn" id="btnLogin" />
+                    </div>
+                    <!-- 관리자 권한 별도 PW체크모드인 경우-->
+                    <div class="inputBox" style="display:none;">
+                        <label class="readonly-wa" for="inputLoginMng" title="DEVVALUE">ConValue</label>
+                        <div class="inputLoginText txtPwInfo">
+                            <input Value="" class="inputLoginText" id="inputLoginMngPW" name="ConValue" type="hidden" value="" />
+                            <input Value="" class="inputLoginText" id="inputLoginMng" name="ConValue" type="password" />
+                        </div>
+                    </div>
+                    <!-- jpntest DevValue -->
+                    <div class="inputBox" style="display:none;">
+                        <label class="readonly-wa" for="inputLoginDev" title="DEVVALUE">DevValue</label>
+                        <div class="inputLoginText txtPwInfo">
+                            <input Value="" class="inputLoginText" id="inputLoginDevPW" name="DevValue" type="hidden" value="" />
+                            <input Value="" class="inputLoginText" id="inputLoginDev" name="DevValue" type="password" />
+                        </div>
+                    </div>
+
+                    <!--삼일다국어 521-->
+                    <p class="txtLoginMessageSamil">비밀번호를 모르시는 경우, 아래 <b>비밀번호 찾기</b> 버튼을 클릭하십시오.</p>
+                        <a class="pwBtn" id="forgotPassword" ng-click="ForgotPassword(event)" href="javascript:;" style="">비밀번호 재설정</a>
+                    <!-- Company, Language Hidden -->
+                    <input Value="1" data-val="true" data-val-number="LanguageSeq 필드는 숫자여야 합니다." data-val-required="LanguageSeq 필드가 필요합니다." id="hidLanguageSeq" name="LanguageSeq" tabindex="-1" type="hidden" value="" />
+                    <input Value="-1" data-val="true" data-val-number="CompanySeq 필드는 숫자여야 합니다." data-val-required="CompanySeq 필드가 필요합니다." id="hidCompanySeq" name="CompanySeq" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidCompanyName" name="CompanyName" tabindex="-1" type="hidden" value="" />
+                    <input Value="-1" data-val="true" data-val-number="FirstCompanySeq 필드는 숫자여야 합니다." data-val-required="FirstCompanySeq 필드가 필요합니다." id="firstCompanySeq" name="FirstCompanySeq" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="firstCompanyName" name="FirstCompanyName" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidLastUserID" name="PrevEmail" tabindex="-1" type="hidden" value="" />
+                    <input Value="0" data-val="true" data-val-number="CompanyCount 필드는 숫자여야 합니다." data-val-required="CompanyCount 필드가 필요합니다." id="hidCompanyCount" name="CompanyCount" tabindex="-1" type="hidden" value="" />
+                    <input Value="0" data-val="true" data-val-number="IsSingleLogin 필드는 숫자여야 합니다." data-val-required="IsSingleLogin 필드가 필요합니다." id="hidSingleLogin" name="IsSingleLogin" tabindex="-1" type="hidden" value="" />
+                    <input data-val="true" data-val-number="AllowSingleLogin 필드는 숫자여야 합니다." data-val-required="AllowSingleLogin 필드가 필요합니다." id="hidAllowSingleLogin" name="AllowSingleLogin" tabindex="-1" type="hidden" value="" />
+                    <input Value="0" data-val="true" data-val-number="ERPType 필드는 숫자여야 합니다." data-val-required="ERPType 필드가 필요합니다." id="hidERPType" name="ERPType" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidLoginInitialName" name="InitialName" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidSLData" name="SingleLoginSeq" tabindex="-1" type="hidden" value="" />
+                    <input Value=".,32.,30.,32.,36.,31.,32.,30.,33.,31.,36.,31.,33.,30.,37.,33.,33" id="hidLoginIV" name="LData" tabindex="-1" type="hidden" value="" />
+                    <input Value=".,37.,36.,37.,35.,37.,35.,36.,35.,39.,37.,36.,30.,31.,35.,31.,37" id="hidLoginKey" name="LValue" tabindex="-1" type="hidden" value="" />
+                    <input Value="0" data-val="true" data-val-number="LoginOauth2 필드는 숫자여야 합니다." data-val-required="LoginOauth2 필드가 필요합니다." id="hidLoginOauth2" name="LoginOauth2" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidClientHostOauth2" name="ClientHostOauth2" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidClientQueryOauth2" name="ClientQueryOauth2" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidSingleLoginKey" name="SingleLoginKey" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidIsQuick" name="IsQuick" tabindex="-1" type="hidden" value="" />
+                    <input Value="" id="hidIsQuickProcess" name="IsQuickProcess" tabindex="-1" type="hidden" value="" />
+
+                    
+
+                    
+                </form>
+            </section>
+
+            <!-- 다국어 영역 -->
+            <section class="loginFooter">
+                <div class="btnPersonal" id="linkPersonalPolicy" style="display:none">개인정보처리방침</div>
+                <div class="footerBox">
+
+                        <!-- 국내인 경우에만 보임-->
+                        <img id="imgLogo" src="../../Images/logoYLW.png" class="logoYLW" style="" />
+                        <!-- LoginLanguage Combo-->
+                        <div class="comboLanguage">
+                            <a id="btnSelectedLanguage" class="txtSelectedLanguage">한국어</a>
+                            <!--1(한국어), 2(English), 3(日本語), 4(简体中文), 5(繁體中文)-->
+                            <ul class="ulLoginLanguage" id="ulLoginLanguage" style="display:none;">
+                                        <li selected="selected">
+                                            <a class="selected" href="/Account/ChangeLanguage?LanguageSeq=1&amp;vskip=False">한국어</a>
+                                        </li>
+                            </ul>
+                        </div>
+
+                        <!--#20200721 웹접근성 -->
+                            <div class="webAccess" style="display:none;">
+                                <a href="javascript:;" ng-click="ChangeAccessMode()">접근성 모드</a>
+                                <a href="javascript:;" ng-click="ShowWebAccessNotice()" class="iconHelp devWebAccOff" id="accModeBtn"><span class="readonly-wa">접근성 도움말</span></a>
+                            </div>
+
+                    </div>
+            </section>
+        </section>
+        <!--개인정보처리방침 뷰(삼일만 나와야함)-->
+
+        <!--배경이미지 확대(ace기본버전)-->
+            <section id="loginBg" class="loginBg" style="background-image: url('/Images/LoginbgAce.jpg?WBK230324002=1');"></section>
+        <!--20210409.tjjang, 배경이미지 width100%-->
+
+<div class="popupLoginPage" term="20220423" style="display:none;top:0px">
+  <div class="popupContent" style="width:720px">
+   <div class="btnClose"></div> 
+   <img class="infoImages" src="/Images/test1127.png" style="display: block;margin-left: -18px;width:100%;cursor:pointer;" onclick="window.open('http://download.ksystem.co.kr:8083/ts/WEBERP배포내역_v6.1.7.1006.pdf','_blank');">
+   <div class="neverShow"> <input type="checkbox" id="todayNotShow" onchange="ChkCloseInfoMode(this.id.toString())" /> <label for="neverShow">오늘 하루 보지 않기&nbsp;</label> <input type="checkbox" id="neverShow" onchange="ChkCloseInfoMode(this.id.toString())" /> <label for="neverShow">다시 보지 않기</label> </div>
+  </div>
+ </div>
+    </div>
+
+</body>
+</html>
+<script type="text/javascript">
+
+    var app = angular.module("app", []);
+    app.controller('CompanyController', ['$scope', function ($scope) {
+        $scope.CompanyLists = [];
+        $scope.CompanyCount = 1;
+        $scope.MultiCompanyUserName = "";
+
+        var intInfoMode = 1;
+
+        //로그인페이지 체크
+        var CloseInfoModeArr=[];
+        var strTerm = $(".popupLoginPage").attr("term");
+        var strToday = getTodayDate();
+
+        CloseInfoModeArr[0] =  LocalDB.GetItem("InfoTerm");
+        CloseInfoModeArr[1] =  LocalDB.GetItem("CloseInfoTerm");
+        CloseInfoModeArr[2] =  LocalDB.GetItem("InfoToday");
+        CloseInfoModeArr[3] =  LocalDB.GetItem("CloseInfoToday");
+
+        //초기- 공지가 바뀐경우
+        if((Util.IsNullOrWhiteSpace(CloseInfoModeArr[1])==false && CloseInfoModeArr[0] < strTerm)
+            || (CloseInfoModeArr[0] == null && CloseInfoModeArr[1] == null && CloseInfoModeArr[2] == null && CloseInfoModeArr[3] == null ))
+        {
+            LocalDB.SetItem("InfoTerm", strTerm);   //공지기간(마지막날)
+            LocalDB.SetItem("CloseInfoTerm", 0);    // 기간동안 닫을지 여부
+            LocalDB.SetItem("InfoToday", 0);        //오늘하루보지 않기 체크한 날
+            LocalDB.SetItem("CloseInfoToday", 0);   //오늘하루보지 않기 체크한 날 닫을지여부
+        }
+
+        /*
+            - now>기간 0,1 무조건 닫음
+            - now<=기간,1 닫음
+            - now<=기간,0 ,now>오늘,1 열림
+            - now<=기간,0 ,now>오늘,0 열림
+            - now<=기간,0 ,now<=오늘,0 열림
+            - now<=기간,0 ,now<=오늘,1 닫음
+        */
+
+        if(strTerm >= strToday){
+            switch(CloseInfoModeArr[1]){
+                case "1":
+                    break;
+                case null:
+                case undefined:
+                    console.log("why");
+                case "0":
+                default:
+                    debugger
+                    if(intInfoMode == 1 && (strToday > CloseInfoModeArr[2] || CloseInfoModeArr[3] == 0))
+        $(".popupLoginPage").show();
+                    break;
+            }
+        }
+
+        //안내창 Close버튼
+        var CloseInfoBtn = ".popupLoginPage .popupContent .btnClose";
+
+        $(CloseInfoBtn).click(function(){
+            $(".popupLoginPage").hide();
+        });
+
+        if ($scope.CompanyLists.length != 0) {
+            var firstCompanyName = $scope.CompanyLists[0]["CompanyName"];
+            $("#firstCompanyName").val(firstCompanyName);
+
+            var firstCompanySeq = $scope.CompanyLists[0]["CompanySeq"];
+            $("#firstCompanySeq").val(firstCompanySeq);
+        }
+
+        $scope.init = function(){
+
+            //////var intLangCount = $("#ulLoginLanguage").children().length;
+            //////if (intLangCount > 1) {
+            //////    $("#ulLoginLanguage").show();
+            //////}
+            var chgLoginBgColor = "False";
+            var glbLoginBgColor = "";
+
+            InitLogin(chgLoginBgColor, glbLoginBgColor);
+
+            //TODO: 암호화 및 input target 변경 필요!!!!!!!!!!!!!!!!!
+        }
+
+        $scope.ForgotPassword = function(event) {
+
+            var currId = $("#txtLoginId").val();//$("#inputLoginId").val();
+            var languageSeq = $("#hidLanguageSeq").val();
+            var companySeq = $("#hidCompanySeq").val();
+            var strInitialName = $("#hidLoginInitialName").val();
+
+            //#20200218 id 암호화 진행
+            var strKey = "2489298472984729";
+            var strIV = "1395984068940627";
+            var strEncrypted = currId + GetCurrentDateTime();
+            strEncrypted = Util.CryptoEncryptIV(strKey, strEncrypted, strIV);
+
+            //$("#forgotPassword")[0].href = "/Account/ForgotPassword?Email=" + currId + "&LanguageSeq=" + languageSeq;
+            //$("#forgotPassword")[0].href = "/Account/ForgotPassword?Email=" + currId + "&LanguageSeq=" + languageSeq + "&InitialName=" + strInitialName;
+            //$("#forgotPassword")[0].href = "/Account/ForgotPassword?Email=" + Util.SLoginEncode(currId) + "&LanguageSeq=" + languageSeq + "&InitialName=" + Util.SLoginEncode(strInitialName);
+            $("#forgotPassword")[0].href = "/Account/ForgotPassword?Email=" + encodeURIComponent(strEncrypted) + "&LanguageSeq=" + languageSeq + "&InitialName=" + Util.SLoginEncode(strInitialName)
+                + "&K=" + Util.SLoginEncode(strKey) + "&V=" + Util.SLoginEncode(strIV) + "&StartTime=" + Util.GetCurrentDateTimeMilliSecond(true);
+        }
+
+        $scope.CheckCompanyList = function (isChgUser) {
+
+            ////$scope.CompanyLists = [];
+            ////$scope.CompanyCount = 1;
+            var comCount = $scope.CompanyLists.length;
+            var comName = "", comSeq = "";
+            var loginId = $("#txtLoginId").val();
+            var hasLocalCount = false;
+
+            isChgUser = Util.ToBool(isChgUser);
+
+            //로컬스토리지에서 가져오기
+            if (Util.IsNullOrWhiteSpace(loginId) == false) {
+
+                comName = Util.ToString(LocalDB.GetItem(loginId + "_CompanyName"));
+                comSeq = Util.ToString(LocalDB.GetItem(loginId + "_CompanySeq"));
+                var localComCount = LocalDB.GetItem(loginId + "_CompanyCount");
+                var intLocalComCount = parseInt(localComCount);
+
+                //멀티 법인 유저
+                if (loginId == $scope.MultiCompanyUserName) {
+                    if (Util.IsNullOrWhiteSpace(localComCount) == false) {
+
+                        if (intLocalComCount != comCount) {
+                            //서버의 comCount를 그대로 사용
+                        } else if (intLocalComCount > 0) {
+
+                            comCount = localComCount;
+                            hasLocalCount = true;
+                        }
+                    }
+                } else if (intLocalComCount > 0) {
+                    comCount = localComCount;
+                    hasLocalCount = true;
+                }
+            }
+
+            if (Util.IsNull($scope.CompanyLists) == false && $scope.CompanyLists.length > 0) {
+
+                if (Util.IsNullOrWhiteSpace(comName) == true) { comName = $scope.CompanyLists[0]["CompanyName"]; }
+                if (Util.IsNullOrWhiteSpace(comSeq) == true) { comSeq = $scope.CompanyLists[0]["CompanySeq"]; }
+            }
+
+            comSeq = (Util.IsNullOrWhiteSpace(comSeq) ? "-1" : comSeq);
+
+            if (Util.IsNullOrWhiteSpace(loginId) == false) {
+                if (comCount > 0) {
+                    LocalDB.SetItem(loginId + "_CompanyCount", comCount);
+                    $("#hidCompanyCount").val(comCount);
+                } else {
+                    LocalDB.SetItem(loginId + "_CompanyCount", 1);
+                    $("#hidCompanyCount").val(1);
+                }
+            }
+
+            $("#firstCompanyName").val(comName);
+            $("#firstCompanySeq").val(comSeq);
+
+
+            if (comCount > 1) {// && Util.IsNullOrWhiteSpace(loginId) == false) {
+                $("#divCompany").css("display", "flex");
+
+                SetSelectCss();
+                if (hasLocalCount == false) { $("#divCompanySetting").css("display", "block"); }
+                else {
+                    $("#txtCompanyName").val(comName);
+                    $("#hidCompanySeq").val(comSeq);
+                    $("#hidCompanyName").val(comName);
+                }
+            } else {
+                $("#divCompany").css("display", "none");
+            }
+
+            $scope.CompanyCount = comCount;
+        }
+
+        $scope.ClickCompanyName = function(event){
+
+            event.preventDefault();
+            //var key = $("#txtCompanyName").val();
+            var id = $("#txtLoginId").val();//$("#inputLoginId").val();
+            if(id == "")
+            {
+                $("#idCheckMsg").text("아이디를 입력하여 주십시요.");
+            }
+            else
+            {
+                $("#idCheckMsg").text("");
+                $("#divCompanySetting").css("display", "block");
+                //if(key == "Company"){ key = ""; }
+                $scope.CompanyLists = GetCompanyList(id,"");
+                SetSelectCss();
+            }
+            //return false;
+        }
+
+        $scope.goAdminLogin = function () {
+
+            var url = "";
+            var comInitialName = "";
+
+            if (comInitialName == null || comInitialName == undefined || comInitialName == "")
+                url = window.location.protocol + "//" + window.location.host + "/?isadmin=1";
+            else
+                url = window.location.protocol + "//" + window.location.host + "/" + comInitialName + "?isadmin=1";
+
+            window.location.href = url;
+        }
+
+        var SetSelectCss = function(){
+
+            if ($scope.CompanyLists.length >= 5)
+                $("#divScrollArea").addClass("Count5");
+            else
+                $("#divScrollArea").removeClass("Count5");
+        }
+
+
+        $scope.CheckID = function (event) {
+
+            var currID = "";
+            var lastUserId = LocalDB.GetItem("LastUserId");
+            if (Util.IsNullOrWhiteSpace(lastUserId) == false) {
+                currID = lastUserId;
+            }
+
+            var prevID = currID;
+
+            currID = $("#txtLoginId").val();//$("#inputLoginId").val();
+
+            if (prevID != currID) {
+
+                $("#txtCompanyName").val("");
+                $("#hidCompanyName").val("");
+                $("#hidCompanySeq").val("");
+                //이전 로그인한 아이디와 현재 입력한 아이디 다를 경우 init 다시 태워줌
+                $scope.init(0, []);
+                //#20210517 멀티 법인 사용자로 로그인했다가 단일 법인 사용자로 로그인했을 때 법인 선택 영역이 나오지 않게 한번 더 호출
+                $scope.CheckCompanyList(true);
+            }
+        }
+
+        //#20200721 웹접근성
+        $scope.ShowWebAccessNotice = function () {
+            var options = 'top=200, left=500, width=700, height=600, status=no, menubar=no, toolbar=no, resizable=no';
+            window.open('SA_popup.html', 'popup', options);
+        }
+
+        //#20200721 웹접근성
+        $scope.ChangeAccessMode = function () {
+            //현재 상태에서 토글
+            var isWebAccMode = $("#accModeStatus").is(":visible");
+            if (isWebAccMode) {
+                //Off
+                $("#accModeStatus").hide();
+                if ($("#accModeBtn").hasClass("devWebAccOn")) {
+                    $("#accModeBtn").removeClass("devWebAccOn");
+                    $("#accModeBtn").addClass("devWebAccOff");
+                }
+            } else {
+                //On
+                $("#accModeStatus").show();
+                if ($("#accModeBtn").hasClass("devWebAccOff")) {
+                    $("#accModeBtn").removeClass("devWebAccOff");
+                    $("#accModeBtn").addClass("devWebAccOn");
+                }
+            }
+        }
+
+        //#20201019 삼일 개인정보 이전보기 기능추가
+        $("#policyCombo").change(function () {
+            if ($("#policyCombo  option:selected").attr("value") == "Ver20200706") {
+                $("#CurrentPoilcy").show();
+                $("#Poilcy_20170101").hide();
+            }
+            else {
+                $("#CurrentPoilcy").hide();
+                $("#Poilcy_20170101").show();
+            }
+        });
+
+        $scope.init();
+
+        $(function () {
+
+            CheckRememberMe();
+            CheckLoginId();
+            $scope.CheckCompanyList();
+            CheckLocalCodeHelp();
+            CheckSingleLogin();
+            SetPersonalPolicyEvent();
+            SetLogEvent();
+        });
+
+    }]);
+
+    //20211117.tjjang, 넷퍼넬정보
+    var IsNetfunnel = "False";
+    var NetfunnelHost = "";
+    var NetfunnelPort = "";
+    var NetfunnelProto = "";
+    var NetfunnelServiceId = "";
+
+</script>

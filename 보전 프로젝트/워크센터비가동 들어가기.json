@@ -1,0 +1,274 @@
+{
+  "title": "Recording 2026. 12. 3. at 오후 3:44:47",
+  "steps": [
+    {
+      "type": "setViewport",
+      "width": 1365,
+      "height": 945,
+      "deviceScaleFactor": 1,
+      "isMobile": false,
+      "hasTouch": false,
+      "isLandscape": false
+    },
+    {
+      "type": "navigate",
+      "url": "http://58.72.235.17:8300/",
+      "assertedEvents": [
+        {
+          "type": "navigation",
+          "url": "http://58.72.235.17:8300/",
+          "title": "K-System Ace"
+        }
+      ]
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "aria/아이디"
+        ],
+        [
+          "#txtLoginId"
+        ],
+        [
+          "xpath///*[@id=\"txtLoginId\"]"
+        ],
+        [
+          "pierce/#txtLoginId"
+        ]
+      ],
+      "offsetY": 30,
+      "offsetX": 185
+    },
+    {
+      "type": "change",
+      "value": "[REDACTED_LOGIN_VALUE]",
+      "selectors": [
+        [
+          "aria/아이디"
+        ],
+        [
+          "#txtLoginId"
+        ],
+        [
+          "xpath///*[@id=\"txtLoginId\"]"
+        ],
+        [
+          "pierce/#txtLoginId"
+        ]
+      ],
+      "target": "main"
+    },
+    {
+      "type": "change",
+      "value": "[REDACTED_LOGIN_VALUE]",
+      "selectors": [
+        [
+          "aria/비밀번호"
+        ],
+        [
+          "#inputLoginPwd"
+        ],
+        [
+          "xpath///*[@id=\"inputLoginPwd\"]"
+        ],
+        [
+          "pierce/#inputLoginPwd"
+        ]
+      ],
+      "target": "main"
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "aria/LOGIN"
+        ],
+        [
+          "#btnLogin"
+        ],
+        [
+          "xpath///*[@id=\"btnLogin\"]"
+        ],
+        [
+          "pierce/#btnLogin"
+        ]
+      ],
+      "offsetY": 14,
+      "offsetX": 217,
+      "assertedEvents": [
+        {
+          "type": "navigation",
+          "url": "http://58.72.235.17:8300/",
+          "title": "K-System Ace - 우신공업(TEST)"
+        }
+      ]
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "div.mdTileList > div:nth-of-type(1) li:nth-of-type(9) > a.listText"
+        ],
+        [
+          "xpath///*[@id=\"SectionTileMenuList\"]/div[2]/div[1]/div/ul/li[9]/a[2]"
+        ],
+        [
+          "pierce/div.mdTileList > div:nth-of-type(1) li:nth-of-type(9) > a.listText"
+        ]
+      ],
+      "offsetY": 9,
+      "offsetX": 111
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "aria/필수 비가동일자"
+        ],
+        [
+          "#datWorkDate_dat"
+        ],
+        [
+          "xpath///*[@id=\"datWorkDate_dat\"]"
+        ],
+        [
+          "pierce/#datWorkDate_dat"
+        ],
+        [
+          "text/2026-11-26"
+        ]
+      ],
+      "offsetY": 17,
+      "offsetX": 48,
+      "frame": [
+        4
+      ]
+    },
+    {
+      "type": "change",
+      "value": "2026-01-26",
+      "selectors": [
+        [
+          "aria/필수 비가동일자"
+        ],
+        [
+          "#datWorkDate_dat"
+        ],
+        [
+          "xpath///*[@id=\"datWorkDate_dat\"]"
+        ],
+        [
+          "pierce/#datWorkDate_dat"
+        ],
+        [
+          "text/2026-11-26"
+        ]
+      ],
+      "frame": [
+        4
+      ],
+      "target": "main"
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "aria/조회",
+          "aria/[role=\"generic\"]"
+        ],
+        [
+          "section.toolbarArea a:nth-of-type(1) > span"
+        ],
+        [
+          "xpath///*[@id=\"tlbPage_tbl\"]/li/a[1]/span"
+        ],
+        [
+          "pierce/section.toolbarArea a:nth-of-type(1) > span"
+        ]
+      ],
+      "offsetY": 10.5,
+      "offsetX": 13,
+      "frame": [
+        4
+      ]
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "aria/시트 설정"
+        ],
+        [
+          "#SS1_btnSheetSetting"
+        ],
+        [
+          "xpath///*[@id=\"SS1_btnSheetSetting\"]"
+        ],
+        [
+          "pierce/#SS1_btnSheetSetting"
+        ]
+      ],
+      "offsetY": 8,
+      "offsetX": 8,
+      "frame": [
+        4
+      ]
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "aria/시트 설정"
+        ],
+        [
+          "#SS1_btnSheetSetting"
+        ],
+        [
+          "xpath///*[@id=\"SS1_btnSheetSetting\"]"
+        ],
+        [
+          "pierce/#SS1_btnSheetSetting"
+        ]
+      ],
+      "offsetY": 8,
+      "offsetX": 11,
+      "frame": [
+        4
+      ],
+      "button": "secondary"
+    },
+    {
+      "type": "click",
+      "target": "main",
+      "selectors": [
+        [
+          "#\\33  i"
+        ],
+        [
+          "xpath///*[@id=\"3\"]/a/i"
+        ],
+        [
+          "pierce/#\\33  i"
+        ]
+      ],
+      "offsetY": 10.5,
+      "offsetX": 14.5,
+      "frame": [
+        4
+      ],
+      "assertedEvents": [
+        {
+          "type": "navigation"
+        }
+      ]
+    }
+  ]
+}
