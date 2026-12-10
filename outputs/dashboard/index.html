@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>당진공장 생산1반</title><link rel="stylesheet" href="/style.css"><script type="module" src="/ui.js"></script></head>
+<body><main>
+<header class="blueprint-header"><div><p class="site"><span class="wooshin-brand"><img src="/wooshin-logo.png" alt="우신공업 로고" width="167" height="50"></span><span id="dashboard-team">당진공장 · 생산1반</span></p><h1>생산 납품 재고 수급 현황판</h1><p class="header-purpose"><strong>선제관리로 납품 지연과 라인 중단을 미리 차단한다.</strong></p></div>
+<div class="actions"><label>계획 기준일<input type="date" id="erp-day" required></label><button id="login" type="button">ERP 로그인</button><button class="primary" id="refresh" type="button">지금 갱신</button><button id="shared-update" type="button" hidden aria-describedby="shared-update-status">공유폴더 업데이트</button><p id="shared-update-status" role="status" hidden></p><p id="day-context" class="day-context" hidden><span>전일 <time id="previous-day-label"></time></span><span>계획일 <time id="planning-day-label"></time></span></p></div>
+<img class="header-muffler" src="/sorento-muffler.png?v=sorento-side" alt="청록색 배기 경로가 보이는 쏘렌토 MQ4 측면 투시 이미지" width="1672" height="941">
+</header>
+<nav id="dashboard-team-picker" aria-label="공장 및 생산반"></nav>
+<div class="status" role="status"><strong id="status">불러오는 중</strong><span id="stamp">매일 오전 10시 KST</span><span id="message"></span><progress id="refresh-progress" aria-label="ERP 데이터 갱신 진행 중" hidden></progress></div>
+<section class="cards" aria-label="실적 요약">
+<article data-card-tone="production"><h2>생산 실적</h2><p class="value" id="production">—</p><button class="card-details" type="button" data-summary="production" aria-label="생산 실적 상세 보기">상세 보기</button><p id="basis" hidden></p></article>
+<article data-card-tone="shipping"><h2>납품계획 수량</h2><p class="value" id="shipping">—</p><button class="card-details" type="button" data-summary="shipping" aria-label="납품계획 수량 상세 보기">상세 보기</button><p id="shipping-basis" hidden></p></article>
+<article data-card-tone="inventory"><h2>계획일 재고</h2><p class="value" id="planning">—</p><button class="card-details" type="button" data-summary="planning" aria-label="계획일 재고 상세 보기">상세 보기</button><p id="planning-basis" hidden></p></article>
+<article data-card-tone="components"><h2>외주품 재고 부족</h2><p class="value" id="component-stock-value">—</p><button class="card-details" id="component-stock-details" type="button" aria-haspopup="dialog" aria-controls="component-stock-dialog" aria-label="외주품 재고 부족 상세 보기">상세 보기</button></article>
+<article data-card-tone="attainment"><h2>직전 실적일 달성률</h2><p class="value" id="attainment-basis">—</p><button class="card-details" id="attainment-details" type="button" aria-label="직전 실적일 달성률 및 비가동 상세 보기" aria-haspopup="dialog" aria-controls="attainment-dialog">상세 보기</button></article>
+<article data-card-tone="defects"><h2 id="team-defect-title">당진생산1반 불량</h2><p class="value" id="defect-value">—</p><p id="defect-basis"></p><button class="card-details" id="defect-details" type="button" aria-label="당진생산1반 불량 상세 보기" aria-haspopup="dialog" aria-controls="defect-dialog">상세 보기</button></article></section>
+<section class="panel" aria-labelledby="history"><div class="section-heading"><h2 id="history">지표 상세 조회</h2><form id="filters"><label>지표<select id="metric"><option value="planning">계획일 부족 확인</option><option value="inventory">실적일 종합</option><option value="production">생산 실적</option><option value="shipping">납품계획 수량</option></select></label><label>워크센터<select id="center"><option value="">전체</option></select></label><label>제품번호·품목명<input type="search" id="item" placeholder="제품번호, 품목명 또는 차종"></label><label id="shortage-filter" class="shortage-filter"><input type="checkbox" id="shortage-only">부족 품목만</label><button>조회</button></form></div>
+<div class="product-heading"><h3>워크센터별 제품 상세</h3><time id="product-basis"></time></div><p id="center-note" class="empty">여러 워크센터에 배정된 제품은 공유 품목 그룹에서 제품별로 한 번 표시합니다.</p><div class="table-wrap" id="detail-scroll" tabindex="0" role="region" aria-label="제품번호별 상세 스크롤 영역"><table><thead><tr><th>기준일</th><th>차종</th><th>제품번호</th><th>워크센터</th><th>단위</th><th class="number" id="opening-col" hidden>전일재고</th><th class="number" id="production-col" hidden>생산수량</th><th class="number" id="delivery-col" hidden>납품계획 수량</th><th class="number" id="make-col" hidden>계획일 생산계획</th><th class="number" id="target-col" hidden>계획일 납품량</th><th class="number" id="quantity-col">수량</th><th class="number" id="stock-shortage-col" hidden>사내재고 기준 부족</th><th class="number" id="shortage-col" hidden>부족수량</th></tr></thead><tbody id="rows"></tbody><tfoot id="totals-footer"></tfoot></table></div>
+<div class="stock-heading"><h3>일별 사내재고·목표재고 추이</h3><div class="stock-date-fields"><label>시작일<input type="date" id="from"></label><label>종료일<input type="date" id="to"></label></div></div><div id="trend"></div>
+</section>
+<article class="productivity-card" data-card-tone="stock-target">
+  <div><h2>목표재고 대비 사내재고</h2><p><span class="team-department">당진생산1반</span> · 워크센터·품번별 재고 비교</p></div>
+  <button class="card-details" id="stock-target-details" type="button" aria-label="목표재고 대비 사내재고 상세 보기" aria-haspopup="dialog" aria-controls="stock-target-dialog">상세 보기</button>
+</article>
+<dialog id="stock-target-dialog" class="pinned-detail" aria-labelledby="stock-target-heading">
+  <div class="section-heading"><h2 id="stock-target-heading">목표재고 대비 사내재고</h2><form method="dialog"><button>닫기</button></form></div>
+  <div class="stock-date-fields productivity-filters">
+    <label>재고 조회일<input id="stock-target-day" type="date" required></label>
+    <label>재고 워크센터<select id="stock-target-center"><option value="">전체</option></select></label>
+    <label>재고 비교 상태<select id="stock-target-filter">
+      <option value="all">전체</option><option value="high">목표의 2배 이상</option>
+      <option value="low">목표 미달</option><option value="noGoal">목표 0·재고 있음</option><option value="unknown">목표 또는 재고 미확인</option>
+    </select></label>
+  </div>
+  <div id="stock-target-summary" aria-live="polite"></div>
+  <div id="stock-target-rows" class="detail-body" tabindex="0" role="region" aria-label="목표재고 비교 표"></div>
+</dialog>
+<article class="productivity-card" data-card-tone="productivity">
+  <div><h2>워크센터별 생산성·비가동 추이</h2><p><span class="team-department">당진생산1반</span> · 총생산성 / 실생산성 / 비가동시간</p></div>
+  <button class="card-details" id="productivity-details" type="button" aria-label="워크센터별 생산성 및 비가동 상세 보기" aria-haspopup="dialog" aria-controls="productivity-dialog">상세 보기</button>
+</article>
+<dialog id="productivity-dialog" class="pinned-detail" aria-labelledby="productivity-heading">
+  <div class="section-heading"><h2 id="productivity-heading">워크센터별 생산성·비가동 추이</h2><form method="dialog"><button>닫기</button></form></div>
+  <div class="stock-date-fields productivity-filters">
+    <label>생산성 시작일<input type="date" id="productivity-from"></label>
+    <label>생산성 종료일<input type="date" id="productivity-to"></label>
+    <label>생산성 워크센터<select id="productivity-center"><option value="">전체 워크센터</option></select></label>
+  </div>
+  <div id="productivity-trend" class="detail-body" tabindex="0" role="region" aria-label="생산성·비가동 그래프"></div>
+</dialog>
+<dialog id="metric-dialog" aria-labelledby="metric-dialog-title"><h2 id="metric-dialog-title"></h2><p id="metric-dialog-scope"></p><p id="metric-dialog-text"></p><form method="dialog"><button>닫기</button></form></dialog>
+<dialog id="component-stock-dialog" class="pinned-detail" aria-labelledby="component-stock-heading">
+  <div class="section-heading"><h2 id="component-stock-heading">외주품 재고 부족</h2><form method="dialog"><button>닫기</button></form></div>
+  <div class="monthly-controls">
+    <label>워크센터<select id="component-stock-center"><option value="">전체 워크센터</option></select></label>
+    <label>제품번호 또는 외주품번<input type="search" id="component-stock-item"></label>
+    <label class="shortage-filter"><input type="checkbox" id="component-stock-shortages">부족 품목만</label>
+  </div>
+  <section class="detail-body" tabindex="0" aria-label="외주품 재고 내역">
+    <p id="component-stock-status" role="status"></p>
+    <div id="component-stock-rows"></div>
+  </section>
+</dialog>
+<dialog id="attainment-dialog" aria-labelledby="attainment-heading">
+<div class="section-heading"><h2 id="attainment-heading">직전 실적일 달성률</h2><form method="dialog"><button>닫기</button></form></div>
+<section id="attainment" aria-labelledby="attainment-heading"></section>
+<h3 id="production-gaps-heading">생산계획 미달성 및 비가동</h3>
+<section id="production-gaps" aria-labelledby="production-gaps-heading"></section>
+</dialog>
+<dialog id="defect-dialog" aria-labelledby="defect-heading">
+<div class="section-heading"><h2 id="defect-heading">당진생산1반 불량 내역</h2><form method="dialog"><button>닫기</button></form></div>
+<div id="defect-records"></div>
+</dialog>
+<article class="productivity-card" data-card-tone="productivity">
+  <div><h2>월간 실적 분석</h2><p>일별 집계, 품번·워크센터별 자료, ERP 갱신 이력</p></div>
+  <button class="card-details" id="monthly-open" type="button" aria-haspopup="dialog">상세 보기</button>
+</article>
+<dialog id="monthly-dialog" class="pinned-detail" aria-labelledby="monthly-heading">
+  <div class="section-heading"><h2 id="monthly-heading">월간 실적 분석</h2><form method="dialog"><button>닫기</button></form></div>
+  <div class="monthly-controls">
+    <label>분석 월<input id="monthly-month" type="month" required></label>
+    <label>분석 워크센터<select id="monthly-center"><option value="">전체 워크센터</option></select></label>
+    <a id="monthly-pptx">발표용 PPT 다운로드</a>
+  </div>
+  <div class="monthly-tabs" role="tablist" aria-label="월간 분석 항목">
+    <button type="button" role="tab" id="monthly-tab-productivity" aria-controls="monthly-panel-productivity" aria-selected="true">생산성</button>
+    <button type="button" role="tab" id="monthly-tab-downtime" aria-controls="monthly-panel-downtime" aria-selected="false" tabindex="-1">비가동</button>
+    <button type="button" role="tab" id="monthly-tab-defect" aria-controls="monthly-panel-defect" aria-selected="false" tabindex="-1">불량</button>
+  </div>
+  <section class="detail-body" tabindex="0" aria-label="월간 분석 결과">
+    <p id="monthly-analysis-status" role="status"></p>
+    <div id="monthly-analysis-content">
+      <section role="tabpanel" id="monthly-panel-productivity" aria-labelledby="monthly-tab-productivity">
+        <div id="monthly-productivity-results"></div>
+        <details id="monthly-history"><summary>갱신 이력</summary><ul id="monthly-runs"></ul></details>
+      </section>
+      <section role="tabpanel" id="monthly-panel-downtime" aria-labelledby="monthly-tab-downtime" hidden><div id="monthly-downtime-results"></div></section>
+      <section role="tabpanel" id="monthly-panel-defect" aria-labelledby="monthly-tab-defect" hidden><div id="monthly-defect-results"></div></section>
+    </div>
+  </section>
+</dialog></main></body></html>

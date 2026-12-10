@@ -1,0 +1,10 @@
+node_modules/
+erp.config.json
+.env*
+*.sqlite*
+*.db
+*.pptx
+*.log
+*.tmp
+storage-state*.json
+browser-profile/
