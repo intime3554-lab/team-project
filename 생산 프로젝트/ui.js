@@ -365,6 +365,7 @@ async function loadAttainment(day,params,stockReport,generation) {
       return;
     }
     basis.textContent = actualDay;
+    void loadCenterBadges(actualDay,generation);
     void loadDefects(actualDay,generation);
     void loadProductionGaps(actualDay,params,generation);
     const [plan,production,shipping] = await Promise.all([
@@ -410,6 +411,93 @@ async function loadAttainment(day,params,stockReport,generation) {
       basis.textContent = '조회 실패';
       section.replaceChildren(node('p',error.message,'empty'));
     }
+  }
+}
+
+async function loadCenterBadges(day,generation) {
+  const section = byId('center-badges');
+  const query = new URLSearchParams({day});
+  try {
+    const responses = await Promise.all(['/api/production-gaps','/api/defects']
+      .map(path=>teamFetch(path+'?'+query)));
+    if (responses.some(response=>!response.ok)) throw new Error('워크센터 배지 조회 실패');
+    const [production,defects] = await Promise.all(responses.map(response=>response.json()));
+    if (generation!==seq) return;
+    const snapshot = JSON.stringify([day,production.comparisons,production.downtime,defects.rows]);
+    if (section.badgeSnapshot===snapshot && !section.hidden) return;
+    const centers = new Map();
+    function add(records,field) {
+      for (const row of records) {
+        const code = row.workCenter?.split(':')[0].trim();
+        if (!code) continue;
+        if (!centers.has(code)) centers.set(code,{label:row.workCenter,plan:[],defects:[],stops:[]});
+        centers.get(code)[field].push(row);
+      }
+    }
+    add(production.comparisons ?? [],'plan');
+    add(defects.rows,'defects');
+    add(production.downtime,'stops');
+
+    const maxDefects = new Map();
+    let maxStops = 0;
+    for (const center of centers.values()) {
+      center.defectTotals = new Map();
+      for (const row of center.defects) {
+        center.defectTotals.set(row.unit,(center.defectTotals.get(row.unit) ?? 0)+row.quantity);
+      }
+      for (const [unit,total] of center.defectTotals) {
+        maxDefects.set(unit,Math.max(maxDefects.get(unit) ?? 0,total));
+      }
+      center.stopTotal = center.stops.reduce((sum,row)=>sum+(Number.isFinite(row.quantity) ? row.quantity : 0),0);
+      maxStops = Math.max(maxStops,center.stopTotal);
+    }
+
+    const content = node('div','','center-badge-list');
+    function badge(kind,title,lines) {
+      const details = node('details','','center-badge '+kind);
+      const summary = node('summary','');
+      const icon = node('span','','center-badge-icon');
+      icon.setAttribute('aria-hidden','true');
+      summary.append(icon,node('strong',title));
+      const list = node('ul','');
+      for (const line of lines) list.append(node('li',line));
+      details.append(summary,list);
+      return details;
+    }
+    for (const [,{label,plan,defects,stops,defectTotals,stopTotal}] of [...centers].sort(([a],[b])=>a.localeCompare(b,'ko'))) {
+      const group = node('section','','center-badge-group');
+      group.append(node('h4',label));
+      const totals = new Map();
+      for (const row of plan) {
+        const total = totals.get(row.unit) ?? {planned:0,actual:0};
+        total.planned += row.planned;
+        total.actual += row.actual ?? 0;
+        totals.set(row.unit,total);
+      }
+      if (plan.length && plan.every(row=>row.actual!==null) &&
+          [...totals.values()].every(total=>total.actual>=total.planned)) {
+        group.append(badge('badge-achieved','넘버원 · 생산계획 달성',[
+          ...[...totals].map(([unit,{planned,actual}])=>fmt.format(100*actual/planned)+'% · 실적 '+fmt.format(actual)+' / 계획 '+fmt.format(planned)+' '+unit),
+          ...plan.map(row=>row.code+' · 실적 '+fmt.format(row.actual)+' / 계획 '+fmt.format(row.planned)+' '+row.unit)
+        ]));
+      }
+      const leadingUnits = new Set([...defectTotals].filter(([unit,total])=>total>0 && total===maxDefects.get(unit)).map(([unit])=>unit));
+      if (leadingUnits.size) {
+        group.append(badge('badge-defects','최다 불량 · '+[...leadingUnits].map(unit=>fmt.format(defectTotals.get(unit))+' '+unit).join(' · '),
+          defects.filter(row=>leadingUnits.has(row.unit)).map(row=>[row.code,fmt.format(row.quantity)+' '+row.unit,row.reason || row.type || '불량 내용 미기재'].join(' · '))));
+      }
+      if (stopTotal>0 && stopTotal===maxStops) {
+        group.append(badge('badge-downtime','최장 비가동 · '+fmt.format(stopTotal)+'분',
+          stops.map(row=>[row.day,[row.start,row.end].filter(Boolean).join(' ~ '),row.name,
+            Number.isFinite(row.quantity) ? fmt.format(row.quantity)+'분' : '시간 미확인',row.memo].filter(Boolean).join(' · '))));
+      }
+      if (group.childElementCount>1) content.append(group);
+    }
+    section.replaceChildren(node('h3','워크센터 배지 · 직전 실적일 '+day),content);
+    section.badgeSnapshot = snapshot;
+    section.hidden = !content.childElementCount;
+  } catch {
+    if (generation===seq) section.hidden = true;
   }
 }
 
@@ -1535,23 +1623,42 @@ monthlyMonth.addEventListener('change',()=>{
 });
 monthlyCenter.addEventListener('change',loadMonthlyAnalysis);
 
-document.title = "페밀리 · " + teamLabel(activeTeam);
+document.title = byId('dashboard-title').textContent + ' · ' + teamLabel(activeTeam);
 byId('dashboard-team').textContent = activeTeam.factory+' · 생산'+activeTeam.number+'반';
 byId('team-defect-title').textContent = activeTeam.department+' 불량';
 byId('defect-heading').textContent = activeTeam.department+' 불량 내역';
 byId('defect-details').setAttribute('aria-label',activeTeam.department+' 불량 상세 보기');
 for (const label of document.querySelectorAll('.team-department')) label.textContent = activeTeam.department;
-for (const factory of new Set(teams.map(team=>team.factory))) {
-  const group = node('div','','dashboard-team-group');
-  group.append(node('strong',factory));
-  for (const team of teams.filter(team=>team.factory===factory)) {
+const teamPicker = byId('dashboard-team-picker');
+const factoryOptions = node('div','','dashboard-team-group');
+const teamOptions = node('div','','dashboard-team-group');
+teamOptions.id = 'dashboard-team-options';
+teamOptions.setAttribute('role','group');
+const factories = [...new Set(teams.map(team=>team.factory))];
+
+function showFactory(factory) {
+  for (const button of factoryOptions.children) {
+    button.setAttribute('aria-pressed',String(button.textContent===factory));
+  }
+  teamOptions.setAttribute('aria-label',factory+' 생산반');
+  teamOptions.replaceChildren(...teams.filter(team=>team.factory===factory).map(team=>{
     const link = node('a','생산'+team.number+'반');
     link.href = team===defaultTeam ? '/' : '/?team='+team.id;
     if (team===activeTeam) link.setAttribute('aria-current','page');
-    group.append(link);
-  }
-  byId('dashboard-team-picker').append(group);
+    return link;
+  }));
 }
+
+for (const factory of factories) {
+  const button = node('button',factory);
+  button.type = 'button';
+  button.setAttribute('aria-controls',teamOptions.id);
+  button.addEventListener('click',()=>showFactory(factory));
+  factoryOptions.append(button);
+}
+teamPicker.append(factoryOptions,teamOptions);
+showFactory(activeTeam.factory);
+
 
 void load();
 setInterval(() => {

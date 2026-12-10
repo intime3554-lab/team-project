@@ -10,10 +10,10 @@
 .actions{align-items:end}
 #dashboard-team-picker{display:flex;flex-wrap:wrap;gap:8px 16px;margin:14px 0}
 .dashboard-team-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 9px;background:#f3f8fc;border:1px solid #bacfe0;border-radius:10px}
-.dashboard-team-group strong{margin-inline-end:4px;color:#173f54}
-.dashboard-team-group a{border:1px solid #a6bcd1;border-radius:6px;padding:5px 10px;background:#fff;color:#173f54;font-weight:800;text-decoration:none}
-.dashboard-team-group a[aria-current="page"]{background:#165b78;color:#fff;border-color:#165b78}
-.dashboard-team-group a:focus-visible{outline:2px solid #0b6b85;outline-offset:2px}
+
+.dashboard-team-group button,.dashboard-team-group a{border:1px solid #a6bcd1;border-radius:6px;padding:5px 10px;background:#fff;color:#173f54;font-weight:800;text-decoration:none}
+.dashboard-team-group button[aria-pressed="true"],.dashboard-team-group a[aria-current="page"]{background:#165b78;color:#fff;border-color:#165b78}
+.dashboard-team-group button:focus-visible,.dashboard-team-group a:focus-visible{outline:2px solid #0b6b85;outline-offset:2px}
 #shared-update-status{flex-basis:100%;margin:0;color:#173f54;font-size:14px;font-weight:700}
 #shared-update-status[data-error="true"]{color:#9d1827}
 .table-wrap{
@@ -396,3 +396,28 @@ html:has(.pinned-detail:modal){overflow:hidden}
   .blueprint-header > .actions{grid-column:1}
   .header-muffler{grid-column:2;grid-row:1 / span 2;align-self:center;justify-self:end}
 }
+
+#center-badges{margin:0 0 16px}
+.center-badge-list{display:grid;gap:8px}
+.center-badge-group{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;padding:8px;border:1px solid #b9cbe1;border-radius:8px}
+.center-badge-group h4{margin:10px 4px;flex:1 0 220px}
+.center-badge{max-width:100%;border:1px solid currentColor;border-radius:8px;background:#fff}
+.center-badge summary{display:flex;align-items:center;gap:8px;padding:4px 9px;cursor:pointer}
+.center-badge summary:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+.center-badge ul{margin:4px 12px 10px;padding-inline-start:24px}
+.center-badge-icon{width:52px;height:52px;flex:none;background-image:url('/workcenter-mascots.png');background-size:300% auto;background-repeat:no-repeat}
+.badge-achieved{color:#654a00}
+.badge-achieved .center-badge-icon{background-position:left center}
+.badge-defects{color:#a1172d}
+.badge-defects .center-badge-icon{background-position:center}
+.badge-downtime{color:#104a75}
+.badge-downtime .center-badge-icon{background-position:right center}
+.wooshin-intro{--wooshin-cross-duration:5.6s;position:relative;display:flex;align-items:center;min-height:112px;margin-top:12px;padding:10px 108px 10px 16px;overflow:hidden;border:1px solid #bfcee0;border-radius:12px;background:#edf5ff}
+.wooshin-slogan{margin:0;color:#12365b;font-size:clamp(1.05rem,2.2vw,1.55rem);font-weight:900;line-height:1.4;word-break:keep-all;animation:wooshin-reveal .38s var(--wooshin-cross-duration) both}
+.wooshin-walker{position:absolute;left:calc(100% - 98px);bottom:6px;width:90px;display:grid;justify-items:center;animation:wooshin-cross var(--wooshin-cross-duration) ease-in-out both}
+.wooshin-walk-sprite{width:60px;height:80px;background:url('/wooshin-walk.png') left center/400% 100% no-repeat;animation:wooshin-stride calc(var(--wooshin-cross-duration) / 4) steps(4,jump-none) 4}
+.wooshin-name{color:#12365b;font-size:.92rem;font-weight:900;line-height:1.25}
+@keyframes wooshin-cross{from{left:-96px}to{left:calc(100% - 98px)}}
+@keyframes wooshin-stride{from{background-position:left center}to{background-position:right center}}
+@keyframes wooshin-reveal{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.wooshin-intro *{animation:none}}
