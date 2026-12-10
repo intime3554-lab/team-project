@@ -1535,7 +1535,7 @@ monthlyMonth.addEventListener('change',()=>{
 });
 monthlyCenter.addEventListener('change',loadMonthlyAnalysis);
 
-document.title = teamLabel(activeTeam);
+document.title = "페밀리 · " + teamLabel(activeTeam);
 byId('dashboard-team').textContent = activeTeam.factory+' · 생산'+activeTeam.number+'반';
 byId('team-defect-title').textContent = activeTeam.department+' 불량';
 byId('defect-heading').textContent = activeTeam.department+' 불량 내역';
