@@ -78,6 +78,7 @@ const assets = new Map([
     ['/ui.js',['ui.js','text/javascript; charset=utf-8']],
     ['/team-scope.mjs',['team-scope.mjs','text/javascript; charset=utf-8']],
     ['/style.css',['style.css','text/css; charset=utf-8']],
+    ['/wanted-sans.woff2',['wanted-sans.woff2','font/woff2']],
     ['/wooshin-logo.png',['wooshin-logo.png','image/png']],
     ['/wooshin-network.png',['wooshin-network.png','image/png']],
     ['/sorento-muffler.png',['sorento-muffler.png','image/png']]

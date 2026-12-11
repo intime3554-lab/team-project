@@ -112,25 +112,34 @@ export async function selectProductionDepartment(page,frame) {
   }
 }
 
-export async function queryKSystem(page, config, day) {
-  await page.goto(config.url,{waitUntil:'domcontentloaded',timeout});
-  await page.locator('#btnProgramQueryArea a').waitFor({state:'visible',timeout:90000}).catch(() => {
-    throw new Error('ERP 로그인 세션을 확인할 수 없습니다. 전용 Chrome에 로그인하세요.');
-  });
-  const favorite = page.locator('#SectionTileMenuList a, #ShortCutArea a').filter({hasText:/^\s*작업실적조회\s*$/}).first();
-  const frame = page.frameLocator('iframe[id="501504_iframe"]');
-  await Promise.race([
-    favorite.waitFor({state:'attached',timeout}),
-    page.locator('#btnFavorite').waitFor({state:'visible',timeout})
-  ]).catch(() => { throw new Error('ERP 로그인 세션을 확인할 수 없습니다. 전용 Chrome에 로그인하세요.'); });
+export async function openProductionReport(page) {
   const openReport = page.locator('#TopOpenPageList li').filter({hasText:/작업실적조회/}).locator('#btnCloseOpenPage');
   if (await openReport.count() === 1) {
     await page.locator('#TopOpenPageList').getByText('작업실적조회',{exact:true}).click({timeout});
     await openReport.click({timeout});
     await page.locator('iframe[id="501504_iframe"]').waitFor({state:'detached',timeout});
   }
-  if (!(await favorite.isVisible())) await page.locator('#btnFavorite').click({timeout});
-  await favorite.click({timeout}).catch(() => { throw new Error('ERP 즐겨찾기에서 작업실적조회 메뉴를 열 수 없습니다.'); });
+  const input = page.locator('#inputProgramQuery');
+  if (!await input.isVisible()) await page.locator('#btnProgramQueryArea a').click({timeout});
+  await input.fill('작업실적조회',{timeout});
+  await input.press('Enter',{timeout});
+  const result = page.locator('#pageProgramQueryArea')
+    .getByText('작업실적조회',{exact:true}).filter({visible:true});
+  await result.first().waitFor({state:'visible',timeout}).catch(() => {
+    throw new Error('ERP 일반 메뉴 검색에서 작업실적조회를 찾을 수 없습니다. 조회 권한을 확인하세요.');
+  });
+  if (await result.count() !== 1) throw new Error('ERP 일반 메뉴 검색에 작업실적조회가 여러 개 있습니다. 조회 메뉴를 확인하세요.');
+  await result.click({timeout});
+  await page.locator('iframe[id="501504_iframe"]').waitFor({state:'attached',timeout});
+}
+
+export async function queryKSystem(page, config, day) {
+  await page.goto(config.url,{waitUntil:'domcontentloaded',timeout});
+  await page.locator('#btnProgramQueryArea a').waitFor({state:'visible',timeout:90000}).catch(() => {
+    throw new Error('ERP 로그인 세션을 확인할 수 없습니다. 전용 Chrome에 로그인하세요.');
+  });
+  await openProductionReport(page);
+  const frame = page.frameLocator('iframe[id="501504_iframe"]');
   const factory = frame.locator('#cmbBizUnit_ul');
   await factory.selectOption({label:erpScope().factory},{timeout}).catch(() => { throw new Error('ERP 작업실적조회에서 '+erpScope().factory+' 사업단위를 선택할 수 없습니다.'); });
   for (const id of ['#txtWorkDate_dat','#txtWorkDateTo_dat']) {

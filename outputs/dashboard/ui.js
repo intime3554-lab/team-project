@@ -84,6 +84,7 @@ async function load({background=false} = {}) {
     void loadAttainment(selectedDay,params,data.metric==='planning' ? data : stockReport,generation);
     byId('from').value ||= stockReport.from ?? '';
     byId('to').value ||= stockReport.to ?? '';
+    void loadInlineOverviews(selectedDay,latestOverviewStamp(data));
     const {latest,attempt,rows,daily} = data;
     const center = byId('center');
     const selected = params.get('center');
@@ -779,6 +780,140 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
   const observer = new ResizeObserver(draw);
   trendObservers.set(chart,observer);
   observer.observe(chart);
+}
+
+// These three summaries read local saved reports only; no refresh endpoint is used.
+let overviewKey = '';
+let overviewRequest = 0;
+function latestOverviewStamp(data) { return data.latest?.updated ?? ''; }
+function clearOverview(output) {
+  for (const chart of output.querySelectorAll('.productivity-metric-chart')) trendObservers.get(chart)?.disconnect();
+  output.replaceChildren();
+}
+function overviewSummary(output,items) {
+  const summary = node('div','','overview-summary');
+  for (const [label,value,tone] of items) {
+    const item = node('div','','overview-stat');
+    if (tone) item.dataset.tone = tone;
+    item.append(node('span',label),node('strong',value));
+    summary.append(item);
+  }
+  output.append(summary);
+}
+function overviewBars(output,title,entries,unit) {
+  const section = node('section','','overview-plot');
+  section.append(node('h3',title));
+  const maximum = Math.max(1,...entries.map(entry=>entry.value).filter(Number.isFinite));
+  if (!entries.length) section.append(node('p','저장된 자료가 없습니다.','empty'));
+  for (const entry of entries) {
+    const row = node('div','','overview-bar-row');
+    const label = node('span',entry.label,'overview-bar-label');
+    label.title = entry.label;
+    const track = node('span','','overview-bar-track');
+    const bar = node('span','','overview-bar');
+    bar.style.width = (Number.isFinite(entry.value) ? Math.max(0,entry.value)/maximum*100 : 0)+'%';
+    if (entry.tone) bar.dataset.tone = entry.tone;
+    track.append(bar);
+    row.append(label,track,node('span',Number.isFinite(entry.value) ? productivityFormat.format(entry.value)+' '+unit : '미확인','overview-bar-value'));
+    section.append(row);
+  }
+  output.append(section);
+}
+function overviewTrend(output,title,rows,from,to,field,unit) {
+  const section = node('section','','overview-plot productivity-metric');
+  const plot = node('div','','productivity-metric-chart');
+  section.append(node('h3',title+' · '+unit),plot);
+  output.append(section);
+  renderDailyTrend(plot,rows.map(row=>({...row,unit})),from,to,'',title,field,productivityFormat,{calendar:true});
+}
+function renderStockOverview(data) {
+  const output = byId('stock-overview');
+  clearOverview(output);
+  const rows = data.rows ?? [];
+  const count = status=>rows.filter(row=>row.status===status).length;
+  overviewSummary(output,[['비교 품목',rows.length+'건'],['목표 미달',count('low')+'건','shortage'],['미확인',count('unknown')+'건']]);
+  output.append(node('p',data.day+' · 전체 워크센터'+(data.requestedDay ? ' · 선택일 자료가 없어 최근 저장일 표시' : ''),'overview-period'));
+  if (data.error || !data.available) output.append(node('p',data.error || '저장된 목표재고 자료가 없습니다.','empty'));
+  overviewBars(output,'목표재고 대비 품목 분포',[
+    {label:'목표 미달',value:count('low'),tone:'shortage'},
+    {label:'목표 이상 · 2배 미만',value:count('normal')},
+    {label:'목표의 2배 이상',value:count('high')},
+    {label:'목표 0 · 재고 있음',value:count('noGoal')},
+    {label:'미확인',value:count('unknown'),tone:'muted'}
+  ],'건');
+}
+function renderProductivityOverview(data,from,to) {
+  const output = byId('productivity-overview');
+  clearOverview(output);
+  const rows = data.rows ?? [];
+  const days = [...new Set(rows.map(row=>row.day))].sort();
+  const day = days.at(-1);
+  const latest = rows.filter(row=>row.day===day);
+  const times = rows.filter(row=>Number.isFinite(row.downtimeMinutes));
+  overviewSummary(output,[['최근 실적일',day || '자료 없음'],['확인 워크센터',new Set(latest.map(row=>row.workCenter)).size+'개'],['보고서 비가동 합계',times.length ? productivityFormat.format(times.reduce((sum,row)=>sum+row.downtimeMinutes,0))+' 분' : '자료 없음']]);
+  output.append(node('p',from+' ~ '+to+' · 전체 워크센터 · 생산성은 최근 저장 실적일, 비가동은 생산성 보고서 확인분 기준','overview-period'));
+  if (data.error) output.append(node('p',data.error,'empty'));
+  const plots = node('div','','overview-plots');
+  output.append(plots);
+  const top = [...latest].sort((a,b)=>(b.quantity ?? -Infinity)-(a.quantity ?? -Infinity)).slice(0,8);
+  overviewBars(plots,'총생산성 · 최근 실적 상위 8개',top.map(row=>({label:row.workCenter,value:row.quantity})),'EA/HR');
+  const byCenter = new Map();
+  for (const row of times) byCenter.set(row.workCenter,(byCenter.get(row.workCenter) ?? 0)+row.downtimeMinutes);
+  overviewBars(plots,'기간 비가동시간 · 상위 8개',[...byCenter].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([label,value])=>({label,value})),'분');
+}
+function renderMonthlyOverview(analysis,report,month) {
+  const output = byId('monthly-overview');
+  clearOverview(output);
+  const daily = report.daily ?? [];
+  const units = [...new Set(daily.map(row=>row.unit))];
+  const totals = field=>units.map(unit=>{
+    const confirmed = daily.filter(row=>row.unit===unit && Number.isFinite(row[field]));
+    return confirmed.length ? productivityFormat.format(confirmed.reduce((sum,row)=>sum+row[field],0))+' '+unit : '';
+  }).filter(Boolean).join(' · ') || '자료 없음';
+  const defects = Object.entries(analysis.defectTotals ?? {}).map(([unit,n])=>productivityFormat.format(n)+' '+unit).join(' · ') || '자료 없음';
+  overviewSummary(output,[['월 생산 실적',totals('production')],['월 불량수량',defects],['월 비가동 합계',(analysis.downtimeByCenter ?? []).length ? productivityFormat.format(analysis.downtimeTotal)+' 분' : '자료 없음']]);
+  output.append(node('p',month+' · 전체 워크센터 · 비가동 실적등록 기준 · 기록 없는 날짜는 0으로 보완하지 않습니다.','overview-period'));
+  const plots = node('div','','overview-plots');
+  output.append(plots);
+  for (const unit of units) {
+    const rows = daily.filter(row=>row.unit===unit);
+    overviewTrend(plots,'일별 생산 실적',rows,analysis.from,analysis.to,'production',unit);
+    overviewTrend(plots,'일별 불량수량',rows,analysis.from,analysis.to,'defects',unit);
+  }
+  overviewTrend(plots,'일별 비가동시간',analysis.downtimeDaily ?? [],analysis.from,analysis.to,'quantity','분');
+}
+async function loadInlineOverviews(day,stamp) {
+  if (!day) return;
+  const from = byId('from').value || day;
+  const to = byId('to').value || day;
+  const month = day.slice(0,7);
+  const key = [day,from,to,stamp].join('|');
+  if (key===overviewKey) return;
+  overviewKey = key;
+  const request = ++overviewRequest;
+  const readSaved = async path=>{
+    const response = await teamFetch(path);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.message || '저장 자료를 불러오지 못했습니다.');
+    return data;
+  };
+  const jobs = [
+    ['stock-overview',()=>readSaved('/api/stock-targets?'+new URLSearchParams({day,fallback:'latest'})),renderStockOverview],
+    ['productivity-overview',()=>readSaved('/api/productivity?'+new URLSearchParams({from,to})),data=>renderProductivityOverview(data,from,to)],
+    ['monthly-overview',()=>Promise.all([
+      readSaved('/api/monthly?'+new URLSearchParams({month,view:'analysis'})),
+      readSaved('/api/monthly?'+new URLSearchParams({month}))
+    ]),([analysis,report])=>renderMonthlyOverview(analysis,report,month)]
+  ];
+  await Promise.all(jobs.map(async ([id,read,render])=>{
+    try { const data = await read(); if (request===overviewRequest) render(data); }
+    catch (error) {
+      if (request!==overviewRequest) return;
+      overviewKey = '';
+      const output = byId(id); clearOverview(output);
+      output.append(node('p','저장 자료 표시 실패 · '+error.message,'empty'));
+    }
+  }));
 }
 
 let productivityRequest = 0;
@@ -1535,9 +1670,9 @@ monthlyMonth.addEventListener('change',()=>{
 });
 monthlyCenter.addEventListener('change',loadMonthlyAnalysis);
 
-document.title = "페밀리 · " + teamLabel(activeTeam);
+document.title = "비가동 ZERO화 · " + teamLabel(activeTeam);
 byId('dashboard-team').textContent = activeTeam.factory+' · 생산'+activeTeam.number+'반';
-byId('team-defect-title').textContent = activeTeam.department+' 불량';
+byId('team-defect-title').querySelector('.soft-mint-heading').textContent = activeTeam.department+' 불량';
 byId('defect-heading').textContent = activeTeam.department+' 불량 내역';
 byId('defect-details').setAttribute('aria-label',activeTeam.department+' 불량 상세 보기');
 for (const label of document.querySelectorAll('.team-department')) label.textContent = activeTeam.department;
@@ -1551,6 +1686,40 @@ for (const factory of new Set(teams.map(team=>team.factory))) {
     group.append(link);
   }
   byId('dashboard-team-picker').append(group);
+}
+
+// Local navigation only: opening or following a menu does not load ERP data.
+{
+  const drawer = byId('quick-nav');
+  const toggle = byId('quick-nav-toggle');
+  const links = [...drawer.querySelectorAll('nav a')];
+  const targets = links.map(link=>document.getElementById(link.hash.slice(1)));
+  const setOpen = open=>{
+    drawer.dataset.expanded = String(open);
+    toggle.setAttribute('aria-expanded',String(open));
+    toggle.setAttribute('aria-label',open?'메뉴 접기':'메뉴 펼치기');
+    toggle.title = open?'메뉴 접기':'메뉴 펼치기';
+  };
+  toggle.addEventListener('click',()=>setOpen(drawer.dataset.expanded!=='true'));
+  drawer.addEventListener('keydown',event=>{
+    if (event.key==='Escape') { event.preventDefault(); setOpen(false); toggle.focus({preventScroll:true}); }
+  });
+  links.forEach((link,index)=>link.addEventListener('click',event=>{
+    event.preventDefault();
+    targets[index]?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+  }));
+  let queued = false;
+  const updateLocation = ()=>{
+    queued = false;
+    let active = 0;
+    targets.forEach((target,index)=>{if (target && target.getBoundingClientRect().top<=110) active=index;});
+    links.forEach((link,index)=>{
+      if (index===active) link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    });
+  };
+  window.addEventListener('scroll',()=>{if (!queued) {queued=true;requestAnimationFrame(updateLocation);}},{passive:true});
+  updateLocation();
 }
 
 void load();
