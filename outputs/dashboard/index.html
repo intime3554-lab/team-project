@@ -11,6 +11,7 @@
 <a href="#quick-productivity" aria-label="생산성 · 비가동" title="생산성 · 비가동"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg><span>생산성 · 비가동</span></a>
 <a href="#quick-monthly" aria-label="월간 실적 분석" title="월간 실적 분석"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18h17M9 16v-5M14 16V7M19 16v-8"/></svg><span>월간 실적 분석</span></a>
 </nav>
+<div class="quick-nav-account"><button id="login" type="button" aria-label="ERP 로그인" title="ERP 로그인"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>ERP 로그인</span></button></div>
 </aside>
 <main>
 <header class="blueprint-header"><div><p class="site"><span class="wooshin-brand"><img src="/wooshin-logo.png" alt="우신공업 로고" width="167" height="50"></span><span id="dashboard-team" hidden>당진공장 · 생산1반</span></p><h1>비가동 ZERO화</h1><p class="header-purpose"><strong>생산·보전·구매 협업으로 라인 비가동을 줄이고 운영 효율을 높입니다.</strong></p></div>
@@ -23,7 +24,7 @@
 </div>
 
 </header>
-<div class="actions query-toolbar" role="group" aria-label="ERP 조회 도구"><label>계획 기준일<input type="date" id="erp-day" required></label><button id="login" type="button">ERP 로그인</button><button class="primary" id="refresh" type="button">지금 갱신</button><button id="shared-update" type="button" hidden aria-describedby="shared-update-status">공유폴더 업데이트</button><p id="shared-update-status" role="status" hidden></p><p id="day-context" class="day-context" hidden><span>전일 <time id="previous-day-label"></time></span><span>계획일 <time id="planning-day-label"></time></span></p></div>
+<div class="actions query-toolbar" role="group" aria-label="ERP 조회 도구"><label>계획 기준일<input type="date" id="erp-day" required></label><button class="primary" id="refresh" type="button">지금 갱신</button><button id="shared-update" type="button" hidden aria-describedby="shared-update-status">공유폴더 업데이트</button><p id="shared-update-status" role="status" hidden></p><p id="day-context" class="day-context" hidden><span>전일 <time id="previous-day-label"></time></span><span>계획일 <time id="planning-day-label"></time></span></p></div>
 <nav id="dashboard-team-picker" aria-label="공장 및 생산반"></nav>
 <div class="status" role="status"><strong id="status">불러오는 중</strong><span id="stamp">매일 오전 10시 KST</span><span id="message"></span><progress id="refresh-progress" aria-label="ERP 데이터 갱신 진행 중" hidden></progress></div>
 <section class="cards" id="quick-summary" aria-label="실적 요약">
@@ -77,7 +78,18 @@
     <label>제품번호 또는 외주품번<input type="search" id="component-stock-item"></label>
     <label class="shortage-filter"><input type="checkbox" id="component-stock-shortages">부족 품목만</label>
   </div>
+  <div class="component-view-switch" role="group" aria-label="외주품 상세 표시">
+    <button id="component-view-saved" type="button" aria-pressed="false">기존 재고 상세</button>
+    <button id="component-view-arrival" type="button" aria-pressed="true">입고예정 안내 · 예시</button>
+  </div>
   <section class="detail-body" tabindex="0" aria-label="외주품 재고 내역">
+    <section id="component-arrival-demo" class="component-arrival-demo" aria-label="입고예정 안내 예시">
+      <div class="arrival-demo-heading"><h3>입고예정 안내 <span>예시 데이터</span></h3><p>화면 확인용 가상 품목입니다. 현재 ERP 재고·거래명세서와 연결되지 않았습니다.</p></div>
+      <p id="arrival-demo-summary" class="arrival-demo-summary"></p>
+      <div class="arrival-demo-table-wrap"><table class="arrival-demo-table" aria-label="부족 외주품 입고예정 예시"><colgroup><col style="width:18%"><col style="width:18%"><col style="width:8%"><col style="width:8%"><col style="width:12%"><col style="width:18%"><col style="width:18%"></colgroup><thead><tr><th>제품번호 / 워크센터</th><th>외주품번 / 품목명</th><th class="number">필요수량</th><th class="number">부족수량</th><th>업체</th><th>당일 거래명세서</th><th>입고예정시간</th></tr></thead><tbody id="arrival-demo-rows"></tbody></table></div>
+      <p class="arrival-demo-note">입고예정시간은 업체별 평소 입고시간을 기준으로 한 참고 시간이며, 실제 입고 완료를 뜻하지 않습니다. 당일 거래명세서가 확인된 품목에만 표시합니다.</p>
+      <details class="arrival-demo-settings"><summary>업체별 입고예정시간 설정 · 예시</summary><p>이 화면에서만 반영됩니다. ERP와 실제 업체 설정에는 저장되지 않습니다.</p><div class="arrival-demo-setting-fields"><label>○○정공<input id="arrival-demo-time-a" type="time" value="14:00" required></label><label>△△산업<input id="arrival-demo-time-b" type="time" value="11:00" required></label><button id="arrival-demo-apply" type="button">예시에 반영</button></div><p id="arrival-demo-setting-status" role="status"></p></details>
+    </section>
     <p id="component-stock-status" role="status"></p>
     <div id="component-stock-rows"></div>
   </section>

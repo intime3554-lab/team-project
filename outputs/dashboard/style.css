@@ -917,6 +917,48 @@ article.productivity-card .inline-overview .overview-period{font-size:13px;color
 /* Soft Mint: text-length emphasis on the three analysis section headings only. */
 :is(#quick-stock,#quick-productivity,#quick-monthly)>div>h2>.soft-mint-heading{background:linear-gradient(transparent 54%,#d7ece2 54%,#d7ece2 91%,transparent 91%);padding:0 3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
 .cards h2>.soft-mint-heading,#history>.soft-mint-heading,.product-heading h3>.soft-mint-heading,.stock-heading h3>.soft-mint-heading{background:linear-gradient(transparent 54%,#d7ece2 54%,#d7ece2 91%,transparent 91%);padding:0 3px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+/* Keep sign-in available as a quiet account action at the foot of the rail. */
+.quick-nav-account{margin-top:auto;padding-top:12px;border-top:1px solid #dce6e3}
+.quick-nav-account #login{display:flex;align-items:center;gap:14px;width:100%;min-height:44px;padding:10px 6px;border:0;border-radius:6px;background:transparent;color:#617b80;box-shadow:none;text-align:left;font-size:14px;white-space:nowrap}
+.quick-nav-account #login:hover{background:#edf4f1}
+.quick-nav-account svg{width:20px;height:20px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.quick-nav-account #login span{display:none}
+.quick-nav[data-expanded="true"] .quick-nav-account #login span{display:inline}
+/* Arrival demo is isolated from saved ERP inventory and all write operations. */
+.component-view-switch{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 12px;border-bottom:1px solid #dce5e9}
+.component-view-switch button{font-size:14px;font-weight:500;padding:8px 12px}
+.component-view-switch button[aria-pressed="true"]{background:#e6f0ed;color:#175b65;border-color:#b9d5ce;font-weight:600}
+#component-stock-dialog .component-arrival-demo:not([hidden]){flex:1;min-height:0;overflow:auto;padding:4px 4px 16px 0}
+#component-stock-dialog #component-stock-rows[hidden],#component-stock-dialog #component-stock-status[hidden],#component-stock-dialog #component-arrival-demo[hidden]{display:none}
+.arrival-demo-heading h3{margin:12px 0 7px;font-size:18px;font-weight:600;color:#31535e}
+.arrival-demo-heading h3 span{display:inline-block;margin-left:8px;padding:3px 7px;border:1px solid #d4e0dc;border-radius:4px;font-size:12px;font-weight:500;color:#667e83;vertical-align:middle}
+#component-stock-dialog .arrival-demo-heading p,#component-stock-dialog .arrival-demo-note{font-size:13px;line-height:1.7;color:#61777d;margin:8px 0 14px}
+#component-stock-dialog .arrival-demo-summary{font-size:14px;color:#365c65;font-weight:500;margin:12px 0}
+.arrival-demo-table-wrap{overflow:auto;border:1px solid #d8e3df;border-radius:6px;scrollbar-gutter:stable}
+#component-stock-dialog .arrival-demo-table{width:100%;min-width:1100px;table-layout:fixed;border-collapse:collapse;font-size:14px}
+#component-stock-dialog .arrival-demo-table :is(th,td){padding:14px 12px;position:static;vertical-align:middle;border-bottom:1px solid #e0e9e5;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
+#component-stock-dialog .arrival-demo-table th{background:#edf4f3;color:#42656d;font-weight:600;text-align:left}
+#component-stock-dialog .arrival-demo-table thead th:nth-child(1),#component-stock-dialog .arrival-demo-table thead th:nth-child(2){width:18%}
+#component-stock-dialog .arrival-demo-table thead th:nth-child(3),#component-stock-dialog .arrival-demo-table thead th:nth-child(4){width:8%}
+#component-stock-dialog .arrival-demo-table thead th:nth-child(5){width:12%}
+#component-stock-dialog .arrival-demo-table thead th:nth-child(6),#component-stock-dialog .arrival-demo-table thead th:nth-child(7){width:18%}
+#component-stock-dialog .arrival-demo-table .number{text-align:right;white-space:nowrap}
+.arrival-demo-table td>strong{display:block;font-weight:600;color:#31565f}
+#component-stock-dialog .arrival-demo-table small{display:block;font-size:12px;line-height:1.65;color:#75888d;font-weight:400;white-space:normal}
+#component-stock-dialog .arrival-demo-table td.arrival-demo-shortage{background:#fff7f7;color:#a12e41;font-weight:650}
+.arrival-demo-confirmed,.arrival-demo-unconfirmed{display:inline-block;padding:3px 7px;border-radius:4px;font-size:12px;font-weight:600;white-space:nowrap}
+.arrival-demo-confirmed{background:#e9f3ef;border:1px solid #cce0d7;color:#2c6b60}
+.arrival-demo-unconfirmed{background:#f2f5f4;border:1px solid #dee5e2;color:#6e8085}
+#component-stock-dialog .arrival-demo-table .arrival-demo-remaining{color:#a12e41}
+#component-stock-dialog .arrival-demo-time>strong{font-size:19px;color:#226773;font-weight:650;white-space:nowrap}
+#component-stock-dialog .arrival-demo-time-unknown>strong{font-size:14px;color:#71868b;font-weight:500}
+.arrival-demo-settings{padding-top:16px;margin-top:16px;border-top:1px solid #e0e8e5}
+.arrival-demo-settings summary{font-size:14px;font-weight:500;color:#326773;cursor:pointer}
+.arrival-demo-settings p{font-size:13px;line-height:1.7;color:#657d82}
+.arrival-demo-setting-fields{display:flex;align-items:end;gap:14px;flex-wrap:wrap;margin-top:14px}
+.arrival-demo-setting-fields label{font-size:14px}
+.arrival-demo-setting-fields input{min-width:135px}
+.arrival-demo-setting-fields button{background:#175b65;color:white;border-color:#175b65;font-size:14px}
 .inline-overview .overview-plot{min-width:0}
 .inline-overview .overview-plot>h3{font-size:16px;font-weight:600;line-height:1.5;color:#31535e;margin:0 0 14px;padding:0;background:none;border:0}
 .inline-overview .overview-bar-row{display:grid;grid-template-columns:minmax(140px,1.1fr) minmax(60px,1fr) 95px;gap:12px;align-items:center;margin:12px 0;min-width:0}

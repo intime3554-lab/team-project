@@ -1153,6 +1153,66 @@ async function loadComponentStock(day) {
   renderComponentStock();
 }
 
+const arrivalDemoItems = [
+  {product:'제품 A',center:'153K30',centerName:'153K30 · KA4 CTR LINE',code:'외주품 A-01',name:'플랜지 ASSY',required:200,shortage:100,supplier:'○○정공',statement:200,timeKey:'a'},
+  {product:'제품 B',center:'153Q10',centerName:'153Q10 · MQ4 MAIN LINE',code:'외주품 B-02',name:'브라켓',required:150,shortage:80,supplier:'△△산업',statement:50,timeKey:'b'},
+  {product:'제품 C',center:'153D30',centerName:'153D30 · TK1 CTR LINE',code:'외주품 C-03',name:'파이프 SUB',required:120,shortage:40,supplier:'□□테크',statement:null,timeKey:null}
+];
+const arrivalDemoTimes = {a:'14:00',b:'11:00'};
+function renderArrivalDemo() {
+  const output = byId('arrival-demo-rows');
+  const query = byId('component-stock-item').value.trim().toUpperCase();
+  const center = byId('component-stock-center').value.split(':')[0].trim();
+  const rows = arrivalDemoItems.filter(row=>(!center || row.center===center) &&
+    (!query || [row.product,row.code,row.name,row.supplier].some(value=>value.toUpperCase().includes(query))));
+  output.replaceChildren();
+  const confirmed = rows.filter(row=>Number.isFinite(row.statement));
+  byId('arrival-demo-summary').textContent = '예시 부족 품목 '+rows.length+'건 · 당일 명세서 확인 '+confirmed.length+'건 · 미확인 '+(rows.length-confirmed.length)+'건';
+  const partCell = (primary,secondary)=>{
+    const cell = node('td',''); cell.append(node('strong',primary),node('small',secondary)); return cell;
+  };
+  for (const row of rows) {
+    const tr = node('tr','');
+    tr.append(partCell(row.product,row.centerName),partCell(row.code,row.name),
+      node('td',fmt.format(row.required)+' EA','number'),node('td',fmt.format(row.shortage)+' EA','number arrival-demo-shortage'),node('td',row.supplier));
+    const statement = node('td','');
+    const known = Number.isFinite(row.statement);
+    statement.append(node('span',known?'발행 확인':'미확인',known?'arrival-demo-confirmed':'arrival-demo-unconfirmed'));
+    statement.append(node('small',known?'당일 명세서 수량 '+fmt.format(row.statement)+' EA':'당일 명세서 확인 필요'));
+    if (known && row.statement<row.shortage) statement.append(node('small','부족수량보다 '+fmt.format(row.shortage-row.statement)+' EA 적음','arrival-demo-remaining'));
+    const arrival = node('td','','arrival-demo-time');
+    const time = known && row.timeKey ? arrivalDemoTimes[row.timeKey] : null;
+    if (time) {
+      const [hour,minute] = time.split(':').map(Number);
+      arrival.append(node('strong',(hour<12?'오전 ':'오후 ')+(hour%12 || 12)+':'+String(minute).padStart(2,'0')+'경'),node('small','업체별 평소 입고시간 기준'));
+    } else {
+      arrival.classList.add('arrival-demo-time-unknown');
+      arrival.append(node('strong',known?'시간 미설정':'입고 판단 보류'),node('small',known?'업체별 시간 설정 필요':'당일 명세서 미확인'));
+    }
+    tr.append(statement,arrival); output.append(tr);
+  }
+  if (!rows.length) { const tr=output.insertRow(); const td=tr.insertCell(); td.colSpan=7; td.textContent='이 조건에 해당하는 예시 품목이 없습니다. 전체 워크센터를 선택하고 검색어를 지우면 예시 3건을 볼 수 있습니다.'; }
+}
+function selectComponentView(arrival) {
+  byId('component-arrival-demo').hidden = !arrival;
+  byId('component-stock-status').hidden = arrival;
+  byId('component-stock-rows').hidden = arrival;
+  byId('component-view-saved').setAttribute('aria-pressed',String(!arrival));
+  byId('component-view-arrival').setAttribute('aria-pressed',String(arrival));
+  if (arrival) renderArrivalDemo();
+}
+byId('component-view-saved').addEventListener('click',()=>selectComponentView(false));
+byId('component-view-arrival').addEventListener('click',()=>selectComponentView(true));
+byId('arrival-demo-apply').addEventListener('click',()=>{
+  for (const key of ['a','b']) if (!byId('arrival-demo-time-'+key).reportValidity()) return;
+  for (const key of ['a','b']) arrivalDemoTimes[key] = byId('arrival-demo-time-'+key).value;
+  renderArrivalDemo();
+  byId('arrival-demo-setting-status').textContent='예시 화면에만 반영했습니다. 새로고침하면 초기 시간으로 돌아갑니다.';
+});
+for (const id of ['component-stock-center','component-stock-shortages']) byId(id).addEventListener('change',renderArrivalDemo);
+byId('component-stock-item').addEventListener('input',renderArrivalDemo);
+selectComponentView(true);
+
 function renderComponentStock() {
   const status = byId('component-stock-status');
   const output = byId('component-stock-rows');
