@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -48,8 +48,8 @@ static class LocalEditTests {
         check(a.remark=="실린더 누유"&&a.duration=="2"&&working[0]!=a,"ERP 취득 원본과 수정 사본 분리");
         var rank=Analysis.Calculate(working,day,day);var causes=CauseAnalysis.Build(working);CauseAnalysis.Validate(rank,causes);
         check(rank[0].Name=="B"&&rank.Sum(r=>r.Hours)==2&&rank.Sum(r=>r.Count)==2,"수정 시간으로 순위·합계 갱신, 기록수 유지");
-        check(causes["A"].Representative=="센서 미감지"&&causes["A"].Records[0].Source.remark.Contains("\n"),"수정 내용으로 대표 원인·상세 갱신");
-        var current=MainForm.ResultCsv(rank,causes);check(current.Contains("센서 미감지")&&current.Contains(",0.5,"),"CSV에 수정 원인·시간 반영");
+        check(causes["A"].Representative=="센서 문제"&&causes["A"].Records[0].Source.remark.Contains("\n"),"수정 내용으로 대표 원인·상세 갱신");
+        var current=MainForm.ResultCsv(rank,causes);check(current.Contains("센서 문제")&&current.Contains(",0.5,"),"CSV에 수정 원인·시간 반영");
         int asked=0;working=session.Merge(originals,c=>{asked++;return OriginalChangeChoice.UseLatestErp;});check(asked==0&&working[0].duration=="0.5","같은 기록 재조회 시 수정 유지");
         session.Merge(new List<DowntimeRow>{b},c=>OriginalChangeChoice.UseLatestErp);check(session.Count==1&&session.Apply(originals)[0].duration=="0.5","다른 조회 기간에서도 수정 캐시 유지, 기록 추가 안 함");
         var latest=LocalEditSession.Copy(a);latest.duration="3";latest.remark="유압 펌프 누유";
@@ -58,7 +58,7 @@ static class LocalEditTests {
         session.Merge(new List<DowntimeRow>{latest,b},c=>{asked++;return OriginalChangeChoice.UseLatestErp;});check(asked==1,"같은 최신 원본은 변경 알림 반복 안 함");
         var newer=LocalEditSession.Copy(latest);newer.remark="센서 파손";working=session.Merge(new List<DowntimeRow>{newer,b},c=>OriginalChangeChoice.UseLatestErp);check(session.Count==0&&working[0].remark=="센서 파손"&&working[0].duration=="3","최신 ERP 값 선택은 로컬 수정 해제");
         session.Set(a,"임시",0);session.Reset(a);check(!session.Has(a)&&session.Apply(originals)[0].duration=="2","ERP 원본으로 되돌리기는 사본만 복원");
-        session.Set(a,"",0);check(session.Apply(originals)[0].duration=="0"&&CauseAnalysis.Build(session.Apply(originals))["A"].Representative=="원인 확인 불가","0시간·빈 내용 허용, 대표 원인 재분류");
+        session.Set(a,"",0);check(session.Apply(originals)[0].duration=="0"&&CauseAnalysis.Build(session.Apply(originals))["A"].Representative=="대표 원인 확인 불가","0시간·빈 내용 허용, 대표 원인 재분류");
         var fork=session.Fork();fork.Reset(a);check(session.Has(a)&&!fork.Has(a),"적용 전 취소용 편집 사본 분리");
         bool cancelled=false;try{session.Merge(new List<DowntimeRow>{latest,b},c=>null);}catch(OperationCanceledException){cancelled=true;}check(cancelled&&session.Apply(originals)[0].remark=="","원본 변경 선택 취소 시 수정값 보존");
         session.Set(b,"로컬B",0.25m);var latestB=LocalEditSession.Copy(b);latestB.duration="5";int n=0;try{session.Merge(new List<DowntimeRow>{latest,latestB},c=>++n==1?(OriginalChangeChoice?)OriginalChangeChoice.UseLatestErp:null);}catch(OperationCanceledException){}check(session.Count==2&&session.Has(a),"여러 충돌 중 취소하면 앞선 선택도 적용 안 함");

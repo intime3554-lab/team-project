@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 class CauseLabel {
     internal string Key,Name,Method;
-    internal bool Missing;
+    internal bool Missing,Excluded;
 }
 class CauseRecord {
     internal DowntimeRow Source;
@@ -20,7 +20,7 @@ class CauseSummary {
     internal string Name,Key;
     internal int Count;
     internal decimal Hours;
-    internal bool Missing;
+    internal bool Missing,Excluded;
 }
 class CenterDetails {
     internal string Name,Representative;
@@ -35,6 +35,7 @@ static class CauseAnalysis {
         internal Term(string name,params string[] aliases){Name=name;Aliases=aliases.Select(Compact).ToArray();}
     }
     static readonly Term[] Parts={
+        new Term("레이저","레이저","레이져","laser"),
         new Term("클램프 실린더","클램프실린더","클램핑실린더"),
         new Term("리프트 실린더","리프트실린더","리프팅실린더"),
         new Term("슬라이드 실린더","슬라이드실린더"),
@@ -79,32 +80,6 @@ static class CauseAnalysis {
         new Term("냉각기","냉각기","칠러","chiller"),
         new Term("컴프레서","컴프레서","콤프레서","콤프레샤","콤프레셔")
     };
-    static readonly Term[] Symptoms={
-        new Term("누유","누유","오일누출","기름누출","유압유누출","기름샘","오일샘"),
-        new Term("누수","누수","냉각수누출","냉각수샘","물샘"),
-        new Term("누설","누설","에어누출","공기누출","에어샘"),
-        new Term("동작불량","동작불량","작동불량","작동이상","동작이상"),
-        new Term("미동작","미동작","미작동","작동안됨","동작안됨","작동불가","동작불가"),
-        new Term("원점복귀불량","원점복귀오류","원점복귀불량","원점미복귀"),
-        new Term("전진불량","전진불량","전진이상","전진안됨"),new Term("후진불량","후진불량","후진이상","후진안됨"),
-        new Term("통신오류","통신오류","통신에러"),
-        new Term("송신오류","송신오류","송신에러"),new Term("수신오류","수신오류","수신에러"),
-        new Term("오작동","오작동","오동작"),
-        new Term("미감지","미감지","감지불가","감지안됨","검출불가","미검출"),
-        new Term("오감지","오감지","오검출"),
-        new Term("파손","파손","깨짐","깨져"),
-        new Term("균열","균열","크랙","crack"),
-        new Term("마모","마모","마멸"),new Term("변형","변형","휘어짐","휨"),
-        new Term("풀림","풀림","느슨함"),new Term("이탈","이탈","빠짐"),
-        new Term("단선","단선"),new Term("단락","단락","쇼트","short"),
-        new Term("과열","과열","오버히트"),new Term("과부하","과부하","오버로드"),
-        new Term("소음","소음","이상음"),new Term("진동","진동"),
-        new Term("막힘","막힘","막혀","폐색"),new Term("오염","오염","이물질부착"),
-        new Term("압력저하","압력저하","압력부족","저압"),
-        new Term("접촉불량","접촉불량","접점불량"),
-        new Term("위치이탈","위치이탈","위치틀어짐","위치어긋남"),
-        new Term("미끄러짐","미끄러짐","슬립")
-    };
     internal static string Normalize(string text){return Regex.Replace((text??"").Normalize(NormalizationForm.FormKC).Trim(),@"\s+"," ");}
     static string Compact(string text){return Regex.Replace(Normalize(text).ToLowerInvariant(),@"\s+","");}
     static List<Term> FindTerms(Term[] terms,string text){
@@ -112,29 +87,30 @@ static class CauseAnalysis {
         // A specific term covers its own generic aliases: 에어실린더 is not two parts.
         return matches.Where(m=>!matches.Any(other=>other.Term!=m.Term&&m.Hits.All(hit=>other.Hits.Any(h=>h.Length>hit.Length&&h.Contains(hit))))).Select(m=>m.Term).ToList();
     }
-    internal static CauseLabel Classify(string remark){
-        string original=Normalize(remark),text=Compact(remark);
-        if(original.Length==0)return new CauseLabel{Key="missing:",Name="내용 미입력",Method="내용 미입력",Missing=true};
-        var parts=FindTerms(Parts,text);var symptoms=FindTerms(Symptoms,text);
-        // Multiple candidates, negation and uncertainty require reading the original record.
-        bool ambiguous=Regex.IsMatch(text,@"없음|없다|없었|아님|아니|정상|무이상|여부|의심|추정|예상|확인필요|미확인|예정|[?？]");
-        if(parts.Count==1&&symptoms.Count==1&&!ambiguous){
-            var qualifiers=Regex.Matches(text,@"\d+(?:번|호기|호|공정|라인)|좌측|우측|왼쪽|오른쪽|상부|하부|전면|후면").Cast<Match>().Select(m=>m.Value).ToList();
-            foreach(var alias in parts[0].Aliases){int at=text.IndexOf(alias,StringComparison.Ordinal);if(at<0)continue;var before=Regex.Match(text.Substring(0,at),@"\d+$");var after=Regex.Match(text.Substring(at+alias.Length),@"^\d+");if(before.Success)qualifiers.Add("번호"+before.Value);if(after.Success)qualifiers.Add("번호"+after.Value);}
-            var tags=qualifiers.Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
-            string suffix=tags.Length==0?"":" ["+string.Join("·",tags)+"]";
-            string name=parts[0].Name+" "+symptoms[0].Name+suffix;
-            return new CauseLabel{Key="rule:"+name,Name=name,Method="부품·증상 일치"};
-        }
-        // Exact normalized text only when the recorded symptom/part is ambiguous or absent.
-        return new CauseLabel{Key="text:"+original.ToLowerInvariant(),Name=original,Method="원문별 구분"};
+    static string Family(string name){
+        foreach(var family in new[]{"실린더","호스","펌프","모터","센서","스위치","밸브","벨트","토치","팁"})if(name.EndsWith(family,StringComparison.Ordinal))return family;
+        return name;
     }
+    internal static CauseLabel Classify(string remark){
+        string text=Compact(remark);
+        if(text.Length==0)return new CauseLabel{Key="missing:",Name="내용 미입력",Method="내용 미입력",Missing=true,Excluded=true};
+        var names=FindTerms(Parts,text).Select(p=>Family(p.Name)).Distinct().OrderBy(n=>n,StringComparer.Ordinal).ToArray();
+        if(names.Length==0)return new CauseLabel{Key="other:",Name="기타 문제",Method="부품 키워드 없음",Excluded=true};
+        string name=string.Join("·",names)+(names.Length>1?" 복합 문제":" 문제");
+        return new CauseLabel{Key="part:"+string.Join("|",names),Name=name,Method="부품 키워드 분류"};
+    }
+    internal static List<CauseSummary> Summarize(IEnumerable<CauseRecord> records){
+        return records.GroupBy(r=>r.Cause.Key,StringComparer.Ordinal).Select(g=>new CauseSummary{Key=g.Key,Name=g.First().Cause.Name,Missing=g.First().Cause.Missing,Excluded=g.First().Cause.Excluded,Count=g.Count(),Hours=g.Sum(r=>r.Hours)}).OrderBy(g=>g.Excluded).ThenByDescending(g=>g.Count).ThenByDescending(g=>g.Hours).ThenBy(g=>g.Name,StringComparer.Ordinal).ToList();
+    }
+    internal static List<CauseSummary> Overall(Dictionary<string,CenterDetails> details){return Summarize(details.Values.SelectMany(d=>d.Records));}
+    internal static string Representative(IEnumerable<CauseSummary> causes){return causes.Where(c=>!c.Excluded).OrderByDescending(c=>c.Hours).ThenByDescending(c=>c.Count).ThenBy(c=>c.Name,StringComparer.Ordinal).Select(c=>c.Name).FirstOrDefault()??"대표 원인 확인 불가";}
+    internal static string RankLabel(CauseSummary cause,ref int rank){return cause.Excluded?"—":(++rank).ToString(CultureInfo.InvariantCulture);}
     internal static Dictionary<string,CenterDetails> Build(List<DowntimeRow> rows){
         var result=new Dictionary<string,CenterDetails>(StringComparer.Ordinal);
         foreach(var center in rows.Where(Analysis.Match).GroupBy(r=>r.workCenter.Trim(),StringComparer.Ordinal)){
             var records=center.Select(r=>new CauseRecord{Source=r,Cause=Classify(r.remark),Hours=Analysis.ParseHours(r.duration)}).ToList();
-            var groups=records.GroupBy(r=>r.Cause.Key,StringComparer.Ordinal).Select(g=>new CauseSummary{Key=g.Key,Name=g.First().Cause.Name,Missing=g.First().Cause.Missing,Count=g.Count(),Hours=g.Sum(x=>x.Hours)}).OrderByDescending(x=>x.Hours).ThenByDescending(x=>x.Count).ThenBy(x=>x.Name,StringComparer.Ordinal).ToList();
-            result[center.Key]=new CenterDetails{Name=center.Key,Records=records,Causes=groups,Representative=groups.Where(g=>!g.Missing).Select(g=>g.Name).FirstOrDefault()??"원인 확인 불가"};
+            var groups=Summarize(records);
+            result[center.Key]=new CenterDetails{Name=center.Key,Records=records,Causes=groups,Representative=Representative(groups)};
         }
         return result;
     }
@@ -150,7 +126,7 @@ class CauseDetailsForm:Form {
         var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=7,Padding=new Padding(18)};
         root.RowStyles.Add(new RowStyle(SizeType.Absolute,60));root.RowStyles.Add(new RowStyle(SizeType.Absolute,44));root.RowStyles.Add(new RowStyle(SizeType.Percent,36));root.RowStyles.Add(new RowStyle(SizeType.Absolute,32));root.RowStyles.Add(new RowStyle(SizeType.Percent,64));root.RowStyles.Add(new RowStyle(SizeType.Absolute,90));root.RowStyles.Add(new RowStyle(SizeType.Absolute,38));Controls.Add(root);
         root.Controls.Add(new Label{Text=center.Name+"\n"+from.ToString("yyyy-MM-dd")+" ~ "+to.ToString("yyyy-MM-dd")+" · 대표 원인: "+center.Representative,Font=new Font("맑은 고딕",11,FontStyle.Bold),Dock=DockStyle.Fill,AutoEllipsis=true},0,0);
-        root.Controls.Add(new Label{Text="원문에 근거한 자동 분류입니다. 같은 부품·증상만 합산하며, 판단이 어려운 내용은 원문별로 유지합니다.\n내용 미입력은 전체 합계에 포함하고 대표 원인 선정에서는 제외합니다.",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(71,85,105)},0,1);
+        root.Controls.Add(new Label{Text="원문에 근거한 자동 분류입니다. 부품 키워드별로 합산하며, 서로 다른 부품은 복합 문제로 한 번 집계합니다.\n기타 문제·내용 미입력은 합계에 포함하고 순위·대표 원인에서 제외합니다.",Dock=DockStyle.Fill,ForeColor=Color.FromArgb(71,85,105)},0,1);
         var causes=Table();causes.Columns.Add("cause","원인별 요약");causes.Columns.Add("count","횟수");causes.Columns.Add("time","누적 비가동시간");causes.Columns[0].FillWeight=65;causes.Columns[1].FillWeight=15;causes.Columns[2].FillWeight=35;
         foreach(var c in center.Causes)causes.Rows.Add(c.Name,c.Count.ToString("N0")+"회",Analysis.FormatHours(c.Hours));root.Controls.Add(causes,0,2);
         root.Controls.Add(new Label{Text=string.Format("전체 대상 기록 {0:N0}건 · {1}  /  행을 선택하면 아래에서 원문 전체를 확인할 수 있습니다.",center.Records.Count,Analysis.FormatHours(center.Records.Sum(r=>r.Hours))),Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft},0,3);
@@ -169,26 +145,27 @@ class CauseDetailsForm:Form {
 
 static class CauseTests {
     internal static void Run(Action<bool,string> check){
-        check(CauseAnalysis.Classify("실린더 누유로 교체").Key==CauseAnalysis.Classify("실린더 오일 누출").Key,"동일 부품·증상 동의어 합산");
-        check(CauseAnalysis.Classify("실린더 누유").Key!=CauseAnalysis.Classify("실린더 동작불량").Key,"다른 증상 분리");
-        check(CauseAnalysis.Classify("센서 동작불량").Key!=CauseAnalysis.Classify("실린더 동작불량").Key,"다른 부품 분리");
-        check(CauseAnalysis.Classify("실린더 교체").Key!=CauseAnalysis.Classify("실린더 점검").Key,"조치만 있는 문구 별도 유지");
-        check(CauseAnalysis.Classify("실린더 누유 없음").Method=="원문별 구분","부정 표현을 원인으로 확정하지 않음");
-        check(CauseAnalysis.Classify("센서 오감지 및 미감지").Method=="원문별 구분","복수 증상은 원문별 유지");
-        check(CauseAnalysis.Classify("클램프 실린더 누유").Name=="클램프 실린더 누유","구체적 부품이 일반 부품과 중복되지 않음");
-        check(CauseAnalysis.Classify("1번 실린더 누유").Key!=CauseAnalysis.Classify("2번 실린더 누유").Key,"부품 위치·번호 구분");
-        check(CauseAnalysis.Classify("실린더 1 누유").Key!=CauseAnalysis.Classify("실린더 2 누유").Key,"부품 인접 번호 구분");
+        check(CauseAnalysis.Classify("레이저 출력 저하").Name=="레이저 문제","레이저 키워드 분류");
+        check(CauseAnalysis.Classify("레이져 알람").Key==CauseAnalysis.Classify("laser 오류").Key,"레이저 동의어 합산");
+        check(CauseAnalysis.Classify("실린더 누유").Key==CauseAnalysis.Classify("클램프 실린더 작동불량").Key,"실린더 종류·증상·위치와 관계없이 부품별 합산");
+        check(CauseAnalysis.Classify("1번 실린더 누유").Key==CauseAnalysis.Classify("2번 실린더 교체").Key,"같은 부품의 번호별 기록 합산");
+        check(CauseAnalysis.Classify("레이저 및 실린더 이상").Name=="레이저·실린더 복합 문제","복수 부품은 복합 문제로 한 번 분류");
+        check(CauseAnalysis.Classify("실린더 레이저 레이저").Key==CauseAnalysis.Classify("레이저 실린더").Key,"중복 키워드·등장 순서에 무관한 복합 분류");
+        check(CauseAnalysis.Classify("클램프 실린더 누유").Name=="실린더 문제","구체적 부품 안의 일반 부품 중복 방지");
+        check(CauseAnalysis.Classify("원인 조사 중").Excluded&&CauseAnalysis.Classify("원인 조사 중").Name=="기타 문제","키워드 없는 내용 별도 표시");
+        check(CauseAnalysis.Classify(" \r\n").Missing&&CauseAnalysis.Classify("").Excluded,"빈 내용 별도 표시");
         var day=new DateTime(2026,1,26);Func<string,string,DowntimeRow> row=(text,h)=>new DowntimeRow{workCenter="검증 설비",reason="설비고장수리",remark=text,duration=h,date="2026-01-26"};
-        var rows=new List<DowntimeRow>{row("실린더 누유로 교체","2"),row("실린더 오일 누출","3"),row("실린더 작동불량","4"),row("","20")};
-        var details=CauseAnalysis.Build(rows);CauseAnalysis.Validate(Analysis.Calculate(rows,day,day),details);var center=details["검증 설비"];
-        check(center.Representative=="실린더 누유","누적 시간으로 대표 선정·빈 내용 제외");
-        check(center.Causes.Sum(c=>c.Hours)==29&&center.Causes.Sum(c=>c.Count)==4,"빈 내용 포함 원인 합계 일치");
-        check(CauseAnalysis.Build(new List<DowntimeRow>{row(" ","1")})["검증 설비"].Representative=="원인 확인 불가","전부 빈 내용 처리");
-        var excluded=row("실린더 누유","99");excluded.reason="LOT 교환";rows.Add(excluded);check(CauseAnalysis.Build(rows)["검증 설비"].Records.Count==4,"기존 비가동명 필터 유지");
-        check(CauseAnalysis.Classify(" \r\n").Missing,"공백·줄바꿈만 있는 내용 처리");
-        check(rows[0].remark=="실린더 누유로 교체","원문 보존");
-        var mostFrequent=new List<DowntimeRow>{row("실린더 누유","1"),row("실린더 오일 누출","1"),row("실린더 누유 수리","1"),row("센서 미감지","4")};
-        check(CauseAnalysis.Build(mostFrequent)["검증 설비"].Representative=="센서 미감지","횟수보다 누적 시간 우선");
+        var rows=new List<DowntimeRow>{row("실린더 누유","1"),row("실린더 교체","1"),row("레이저 출력 불량","5"),row("원인 조사","20"),row("","30")};
+        var details=CauseAnalysis.Build(rows);CauseAnalysis.Validate(Analysis.Calculate(rows,day,day),details);var c=details["검증 설비"];
+        check(c.Causes[0].Name=="실린더 문제"&&c.Causes[0].Count==2,"원인별 순위는 횟수 우선");
+        check(c.Representative=="레이저 문제","대표 원인은 시간 우선·기타와 빈 내용 제외");
+        check(c.Causes.Sum(g=>g.Count)==5&&c.Causes.Sum(g=>g.Hours)==57,"순위 제외 항목도 전체 횟수·시간에 포함");
+        check(CauseAnalysis.Build(new List<DowntimeRow>{row("원인 조사","20"),row("","30")})["검증 설비"].Representative=="대표 원인 확인 불가","분류 가능한 원인이 없을 때 대표 원인 확인 불가");
+        var other=row("실린더 누유","99");other.workCenter="다른 설비";rows.Add(other);
+        var all=CauseAnalysis.Overall(CauseAnalysis.Build(rows));check(all[0].Name=="실린더 문제"&&all[0].Count==3&&all.Sum(g=>g.Count)==6,"전체 원인 순위는 모든 워크센터 기록을 중복 없이 합산");
+        var excluded=row("레이저 문제","99");excluded.reason="점검";rows.Add(excluded);check(CauseAnalysis.Overall(CauseAnalysis.Build(rows)).Sum(g=>g.Count)==6,"비가동명 고장·수리 필터 유지");
+        var combo=CauseAnalysis.Build(new List<DowntimeRow>{row("레이저 실린더","2")})["검증 설비"];check(combo.Causes.Count==1&&combo.Causes[0].Count==1&&combo.Causes[0].Hours==2,"복합 원인 기록은 한번 집계");
+        check(rows[0].remark=="실린더 누유","원문 보존");
     }
     internal static List<DowntimeRow> Demo(){return new List<DowntimeRow>{
         new DowntimeRow{workCenter="예시 설비 A",reason="설비고장수리",remark="실린더 누유로 교체",date="2026-01-26",duration="2",start="08:00"},
