@@ -1,16 +1,17 @@
 import http from 'node:http';
 import { execFile,spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { access,mkdir,readFile } from 'node:fs/promises';
+import { access,mkdir,readFile,writeFile,rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Store, previousDay, aggregate, rowWorkCenters, workCenterCode, isCalendarDay } from './store.mjs';
-import { collect, launch } from './erp.mjs';
+import { collect, launch, erpPage } from './erp.mjs';
 import { RefreshHistory, monthRange, monthlyDaily, monthlyAnalysis, dailyColumns, toCsv } from './monthly.mjs';
 import { monthlyPowerPoint } from './monthly-ppt.mjs';
 
 import {teams,defaultTeam,findTeam,teamLabel} from './team-scope.mjs';
 import {withErpScope} from './erp-scope.mjs';
 import {nextDayRequirements} from './delivery-balance.mjs';
+import {collectPurchaseArrivals} from './purchase-arrivals.mjs';
 
 const base = import.meta.dirname;
 const runtimeRoot = process.env.DANGJIN_DATA_DIR ?? join(process.env.LOCALAPPDATA ?? base,'DangjinProduction');
@@ -76,6 +77,7 @@ async function getErpContext() {
 const assets = new Map([
     ['/',['index.html','text/html; charset=utf-8']],
     ['/ui.js',['ui.js','text/javascript; charset=utf-8']],
+    ['/arrival-guide.mjs',['arrival-guide.mjs','text/javascript; charset=utf-8']],
     ['/team-scope.mjs',['team-scope.mjs','text/javascript; charset=utf-8']],
     ['/style.css',['style.css','text/css; charset=utf-8']],
     ['/wanted-sans.woff2',['wanted-sans.woff2','font/woff2']],
@@ -149,8 +151,15 @@ async function createDashboard(team) {
       store.attempt(day,new Date().toISOString(),'running','');
       let productionSaved = false;
       const metricErrors = [];
+      let freshComponents;
+      if(planningDay) {
+        const destination=join(runtime,'purchase-delivery-checks.json');
+        await writeFile(destination+'.tmp',JSON.stringify({day:planningDay,team:team.id,items:[],source:'구매납품품목조회'}),'utf8');
+        await rename(destination+'.tmp',destination);
+      }
       const context = session ?? await getErpContext();
-      if (!batchToken) await context.pages()[0]?.bringToFront();
+      const queryPage=await erpPage(context,config.url);
+      if (!batchToken) await queryPage.bringToFront();
       const rows = await withErpScope(team,()=>collect(config,profile,day,{
         context,planningDay,
         plannedCenters:actualDay=>registeredProduction.report(actualDay,actualDay).rows
@@ -162,6 +171,7 @@ async function createDashboard(team) {
           productionSaved = true;
         },
         onMetric(metric,date,records,error,note) {
+          if(metric==='componentStock' && date===planningDay && !error) freshComponents=records;
           const target = reportStores.get(metric);
           history.result(token,metric,date,records,error,note);
           if (error) {
@@ -173,6 +183,16 @@ async function createDashboard(team) {
           }
         }
       }));
+      if(planningDay) {
+        // Never query purchases using an older, failed component-stock snapshot.
+        const arrivals=freshComponents
+          ? await withErpScope(team,()=>collectPurchaseArrivals(queryPage,planningDay,freshComponents))
+          : {day:planningDay,team:team.id,items:[],source:'구매납품품목조회'};
+        const destination=join(runtime,'purchase-delivery-checks.json');
+        await writeFile(destination+'.tmp',JSON.stringify(arrivals,null,2),'utf8');
+        await rename(destination+'.tmp',destination);
+        if(arrivals.items.some(item=>item.status==='error')) metricErrors.push('purchaseArrivals');
+      }
       if (!productionSaved) {
         history.result(token,'production',day,rows);
         store.success(day,rows);
@@ -205,8 +225,8 @@ async function createDashboard(team) {
     try {
       const config = await readJson(configPath);
       context = await getErpContext();
-      const page = context.pages()[0] ?? await context.newPage();
-      await page.goto(config.url,{waitUntil:'domcontentloaded',timeout:25000});
+      const page = await erpPage(context,config.url);
+      if(!await page.locator('#btnDashboard').isVisible()) await page.goto(config.url,{waitUntil:'domcontentloaded',timeout:25000});
       return {status:'ok',message:'전용 Chrome에서 ERP에 로그인한 뒤 창을 열어 두세요.'};
     } catch (error) {
       await context?.close().catch(() => {});
@@ -285,6 +305,17 @@ async function createDashboard(team) {
         }
       }
       return send(res,200,exact);
+    }
+    if (req.method === 'GET' && url.pathname === '/api/component-arrivals') {
+      const day = url.searchParams.get('day');
+      if (!isCalendarDay(day)) return send(res,400,{message:'입고안내 기준일을 확인하세요.'});
+      try {
+        const saved = await readJson(join(runtime,'purchase-delivery-checks.json'));
+        return send(res,200,saved.day===day && saved.team===team.id ? saved : {day,team:team.id,items:[]});
+      } catch (error) {
+        if (error.code==='ENOENT') return send(res,200,{day,team:team.id,items:[]});
+        return send(res,500,{message:'저장된 납품 조회 확인자료를 읽지 못했습니다.'});
+      }
     }
     if (req.method === 'GET' && url.pathname === '/api/component-stock') {
       const day = url.searchParams.get('day');

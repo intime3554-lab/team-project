@@ -75,12 +75,20 @@ export async function launch(profile, {headless = false} = {}) {
   return chromium.launchPersistentContext(profile, {channel:'chrome', headless, chromiumSandbox:true, acceptDownloads:true});
 }
 
+export async function erpPage(context,url) {
+  const pages=context.pages().filter(page=>!page.isClosed());
+  const origin=new URL(url).origin;
+  const candidates=pages.filter(page=>{try{return new URL(page.url()).origin===origin;}catch{return false;}});
+  for(const page of candidates) if(await page.locator('#btnDashboard').isVisible()) return page;
+  return candidates[0] ?? pages.find(page=>page.url()==='about:blank') ?? await context.newPage();
+}
+
 export async function collect(config, profile, day, {context: activeContext, onProduction, onMetric, planningDay, applyVerifiedOpening, plannedCenters, ...browserOptions} = {}) {
   if (!config.adapter) validateConfig(config);
   const context = activeContext ?? await launch(profile, browserOptions);
   let page;
   try {
-    page = context.pages()[0] ?? await context.newPage();
+    page = await erpPage(context,config.url);
     if (config.adapter === 'ksystem-work-report') {
       let rows = await queryKSystem(page,config,day);
       while (planningDay && !rows.some(row=>row.quantity!==0) && [0,6].includes(new Date(day).getUTCDay())) {

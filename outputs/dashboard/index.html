@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>비가동 ZERO화</title><link rel="stylesheet" href="/style.css"><script type="module" src="/ui.js"></script></head>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>하나로 모은 정보, 한눈에 보는 우신</title><link rel="stylesheet" href="/style.css"><script type="module" src="/ui.js"></script></head>
 <body>
 <button id="quick-nav-toggle" class="quick-nav-toggle" type="button" aria-label="메뉴 펼치기" title="메뉴 펼치기" aria-controls="quick-nav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
 <aside id="quick-nav" class="quick-nav" aria-labelledby="quick-nav-title" data-expanded="false">
-<div class="quick-nav-heading"><strong id="quick-nav-title">비가동 ZERO화</strong></div>
+<div class="quick-nav-heading"><strong id="quick-nav-title">하나로 모은 정보, 한눈에 보는 우신</strong></div>
 <nav aria-label="화면 바로가기">
 <a href="#quick-summary" aria-label="실적 요약" title="실적 요약" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>실적 요약</span></a>
 <a href="#history" aria-label="제품별 상세 조회" title="제품별 상세 조회"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M10 4v16"/></svg><span>제품별 상세 조회</span></a>
@@ -14,7 +14,7 @@
 <div class="quick-nav-account"><button id="login" type="button" aria-label="ERP 로그인" title="ERP 로그인"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>ERP 로그인</span></button></div>
 </aside>
 <main>
-<header class="blueprint-header"><div><p class="site"><span class="wooshin-brand"><img src="/wooshin-logo.png" alt="우신공업 로고" width="167" height="50"></span><span id="dashboard-team" hidden>당진공장 · 생산1반</span></p><h1>비가동 ZERO화</h1><p class="header-purpose"><strong>생산·보전·구매 협업으로 라인 비가동을 줄이고 운영 효율을 높입니다.</strong></p></div>
+<header class="blueprint-header"><div><p class="site"><span class="wooshin-brand"><img src="/wooshin-logo.png" alt="우신공업 로고" width="167" height="50"></span><span id="dashboard-team" hidden>당진공장 · 생산1반</span></p><h1>하나로 모은 정보, 한눈에 보는 우신</h1><p class="header-purpose"><strong>생산·보전·구매 협업으로 라인 비가동을 줄이고 운영 효율을 높입니다.</strong></p></div>
 
 <div class="production-hub workbench-hub" role="img" aria-label="보전과 구매의 빛이 중앙 생산으로 모이고 도착할 때 파동이 퍼지는 그래픽">
 <div class="hub-route hub-route-left" aria-hidden="true"></div><div class="hub-route hub-route-right" aria-hidden="true"></div>
@@ -79,10 +79,17 @@
     <label class="shortage-filter"><input type="checkbox" id="component-stock-shortages">부족 품목만</label>
   </div>
   <div class="component-view-switch" role="group" aria-label="외주품 상세 표시">
-    <button id="component-view-saved" type="button" aria-pressed="false">기존 재고 상세</button>
-    <button id="component-view-arrival" type="button" aria-pressed="true">입고예정 안내 · 예시</button>
+    <button id="component-view-saved" type="button" aria-pressed="true">기존 재고 상세</button>
+    <button id="component-view-live" type="button" aria-pressed="false">입고예정 안내</button>
+    <button id="component-view-arrival" type="button" aria-pressed="false">입고예정 안내 · 예시</button>
   </div>
   <section class="detail-body" tabindex="0" aria-label="외주품 재고 내역">
+    <section id="component-arrival-live" class="component-arrival-demo" aria-label="실제 부족 부품 입고예정 안내">
+      <div class="arrival-demo-heading"><h3>부족 외주품 입고예정 안내</h3><p id="arrival-live-summary"></p></div>
+      <div class="arrival-live-table-wrap"><table class="arrival-live-table" aria-label="실제 부족 외주품과 구매납품 조회 확인 결과"><thead><tr><th>외주품번 / 품목명</th><th class="number">필요수량</th><th class="number">재고수량</th><th class="number">부족수량</th><th>업체</th><th>입고예정수량</th><th>입고예정시간</th></tr></thead><tbody id="arrival-live-rows"></tbody></table></div>
+      <p class="arrival-demo-note">구매납품품목조회에서 당일 납품일과 품번으로 확인한 결과입니다. 확인일이 다른 자료는 재사용하지 않습니다. 입고예정시간은 업체별 평소 입고시간 기준이며 실제 입고 완료나 확정 도착시간을 뜻하지 않습니다.</p>
+      <details class="arrival-demo-settings"><summary>업체별 평소 입고시간 설정 · 이 PC</summary><p>현황판의 이 PC에만 보관합니다. ERP에는 등록·수정·저장하지 않습니다.</p><div id="arrival-live-setting-fields" class="arrival-demo-setting-fields"></div><button id="arrival-live-apply" type="button">시간 설정 적용 · 이 PC</button><p id="arrival-live-setting-status" role="status"></p></details>
+    </section>
     <section id="component-arrival-demo" class="component-arrival-demo" aria-label="입고예정 안내 예시">
       <div class="arrival-demo-heading"><h3>입고예정 안내 <span>예시 데이터</span></h3><p>화면 확인용 가상 품목입니다. 현재 ERP 재고·거래명세서와 연결되지 않았습니다.</p></div>
       <p id="arrival-demo-summary" class="arrival-demo-summary"></p>

@@ -959,6 +959,35 @@ article.productivity-card .inline-overview .overview-period{font-size:13px;color
 .arrival-demo-setting-fields label{font-size:14px}
 .arrival-demo-setting-fields input{min-width:135px}
 .arrival-demo-setting-fields button{background:#175b65;color:white;border-color:#175b65;font-size:14px}
+#component-stock-dialog #component-arrival-live[hidden]{display:none}
+.arrival-live-table-wrap{min-width:0;flex-shrink:0;border:1px solid #d8e3df;border-radius:6px}
+#component-stock-dialog .arrival-live-table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:14px}
+#component-stock-dialog .arrival-live-table :is(th,td){box-sizing:border-box;padding:14px 8px;position:static;border-bottom:1px solid #e0e9e5;vertical-align:middle;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
+#component-stock-dialog .arrival-live-table th{background:#edf4f3;color:#42656d;text-align:left;font-weight:600}
+#component-stock-dialog .arrival-live-table th{width:calc(100% / 7)}
+#component-stock-dialog .arrival-live-table .number{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+#component-stock-dialog .arrival-live-table :is(th,td):nth-child(n+5){text-align:center}
+.arrival-live-table td>strong{display:block;font-weight:600;color:#31565f}
+#component-stock-dialog .arrival-live-table .arrival-live-quantity{font-size:18px;font-weight:650;color:#226773;line-height:1.6;white-space:normal;word-break:keep-all;margin-bottom:6px}
+.arrival-live-details summary{font-size:12px;color:#657d82;cursor:pointer}
+#component-stock-dialog .arrival-live-table small{display:block;font-size:12px;color:#75888d;line-height:1.65;font-weight:400}
+#component-stock-dialog .arrival-live-table .arrival-demo-shortage{background:#fff7f7;color:#a12e41;font-weight:650}
+#component-stock-dialog .arrival-live-table .arrival-demo-remaining{color:#a12e41}
+#component-stock-dialog .arrival-live-table .arrival-demo-time strong{font-size:18px;color:#226773;white-space:normal;word-break:keep-all}
+#component-stock-dialog .arrival-live-table .arrival-demo-time .arrival-live-unset{font-size:14px;color:#71868b;font-weight:500}
+#arrival-live-apply{margin-top:14px;font-size:14px}
+@media(max-width:700px){
+  #component-stock-dialog .arrival-live-table,#component-stock-dialog .arrival-live-table tbody{display:block;width:100%}
+  #component-stock-dialog .arrival-live-table thead{display:none}
+  #component-stock-dialog .arrival-live-table tbody tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-bottom:1px solid #d8e3df}
+  #component-stock-dialog .arrival-live-table tbody td{display:block;min-width:0;width:auto;padding:10px 8px;text-align:left;white-space:normal}
+  #component-stock-dialog .arrival-live-table tbody td::before{content:attr(data-label);display:block;margin-bottom:5px;font-size:12px;font-weight:600;color:#607b80}
+  #component-stock-dialog .arrival-live-table tbody td:nth-child(1),#component-stock-dialog .arrival-live-table tbody td:nth-child(5){grid-column:1/-1}
+  #component-stock-dialog .arrival-live-table tbody td:nth-child(2),#component-stock-dialog .arrival-live-table tbody td:nth-child(3),#component-stock-dialog .arrival-live-table tbody td:nth-child(4){grid-column:span 2}
+  #component-stock-dialog .arrival-live-table tbody td:nth-child(6),#component-stock-dialog .arrival-live-table tbody td:nth-child(7){grid-column:span 3;text-align:center}
+  #component-stock-dialog .arrival-live-table tbody td[colspan]{grid-column:1/-1}
+  #component-stock-dialog .arrival-live-table tbody td[colspan]::before{display:none}
+}
 .inline-overview .overview-plot{min-width:0}
 .inline-overview .overview-plot>h3{font-size:16px;font-weight:600;line-height:1.5;color:#31535e;margin:0 0 14px;padding:0;background:none;border:0}
 .inline-overview .overview-bar-row{display:grid;grid-template-columns:minmax(140px,1.1fr) minmax(60px,1fr) 95px;gap:12px;align-items:center;margin:12px 0;min-width:0}
@@ -973,3 +1002,8 @@ article.productivity-card .inline-overview .overview-period{font-size:13px;color
 .inline-overview .trend-note,.inline-overview .stock-range,.inline-overview .unit{font-size:12px!important;color:#61757c!important}
 @media(max-width:1000px){.inline-overview .overview-plots{grid-template-columns:1fr}}
 @media(max-width:600px){article.productivity-card:is(#quick-stock,#quick-productivity,#quick-monthly){gap:12px}.inline-overview .overview-summary{gap:10px}.inline-overview .overview-stat>strong{font-size:18px}.inline-overview .overview-stat>span{font-size:12px}.inline-overview .overview-bar-row{grid-template-columns:minmax(90px,1fr) minmax(35px,1fr) 82px;gap:8px}}
+
+.blueprint-header>div:first-child{container-type:inline-size}
+.blueprint-header>div:first-child h1{font-size:clamp(24px,6.35cqi,54px);word-break:keep-all;text-wrap:balance}
+@media(max-width:919px){.blueprint-header>div:first-child{width:100%}.blueprint-header>div:first-child h1{white-space:normal}}
+.quick-nav-heading strong{word-break:keep-all;white-space:normal;line-height:1.4}

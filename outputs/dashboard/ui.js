@@ -1,4 +1,5 @@
 import {teams,defaultTeam,findTeam,teamLabel} from '/team-scope.mjs';
+import {arrivalGuide} from '/arrival-guide.mjs';
 
 const activeTeam = findTeam(new URLSearchParams(location.search).get('team')) ?? defaultTeam;
 function scopedPath(path) {
@@ -1125,6 +1126,7 @@ async function action(kind) {
 }
 let componentStockResult;
 let componentStockRequest = 0;
+let arrivalVerification;
 const componentQuantity = value=>Number.isFinite(value) ? fmt.format(value) : '미확인';
 async function loadComponentStock(day) {
   if (!day) return;
@@ -1134,6 +1136,14 @@ async function loadComponentStock(day) {
     const response = await teamFetch('/api/component-stock?'+new URLSearchParams({day}));
     if (!response.ok) throw new Error('외주품 재고를 불러오지 못했습니다.');
     result = await response.json();
+    try {
+      const arrivalResponse = await teamFetch('/api/component-arrivals?'+new URLSearchParams({day}));
+      if (!arrivalResponse.ok) throw new Error('납품 조회 확인자료를 불러오지 못했습니다.');
+      const verification = await arrivalResponse.json();
+      if (request===componentStockRequest) arrivalVerification = verification;
+    } catch (error) {
+      if (request===componentStockRequest) arrivalVerification={day,team:activeTeam.id,items:result.rows.filter(row=>row.shortage>0).map(row=>({code:row.code,status:'error',message:error.message}))};
+    }
   } catch (error) {
     result = {day,rows:[],error:error.message};
   }
@@ -1159,6 +1169,72 @@ const arrivalDemoItems = [
   {product:'제품 C',center:'153D30',centerName:'153D30 · TK1 CTR LINE',code:'외주품 C-03',name:'파이프 SUB',required:120,shortage:40,supplier:'□□테크',statement:null,timeKey:null}
 ];
 const arrivalDemoTimes = {a:'14:00',b:'11:00'};
+const arrivalTimeStorageKey = 'wooshin-arrival-times-v1-'+activeTeam.id;
+let supplierArrivalTimes = {};
+try { supplierArrivalTimes = JSON.parse(localStorage.getItem(arrivalTimeStorageKey) || '{}') || {}; } catch {}
+function renderLiveArrival() {
+  const output = byId('arrival-live-rows');
+  const settings = byId('arrival-live-setting-fields');
+  output.replaceChildren(); settings.replaceChildren();
+  if (!componentStockResult) { byId('arrival-live-summary').textContent='저장된 부족 부품을 불러오는 중입니다.'; return; }
+  const day = componentStockResult.day;
+  const all = arrivalGuide(componentStockResult,arrivalVerification,day,activeTeam.id);
+  const query = byId('component-stock-item').value.trim().toUpperCase();
+  const selectedCenter = byId('component-stock-center').value;
+  const rows = all.filter(row=>(!selectedCenter || row.products.some(product=>product.centers.includes(selectedCenter))) &&
+    (!query || [row.code,row.name,...row.products.map(product=>product.code)].some(value=>value?.toUpperCase().includes(query))));
+  const found = rows.filter(row=>row.status==='found').length;
+  byId('arrival-live-summary').textContent=day+' · 실제 부족 '+rows.length+'건 · 당일 명세서 확인 '+found+'건 · 구매납품품목조회 확인 결과';
+  for (const row of rows) {
+    const tr=node('tr',''); const part=node('td','');
+    part.append(node('strong',row.code),node('small',row.name));
+    const products=node('details','','component-product-details'); products.append(node('summary','제품 '+row.products.length+'개'));
+    for(const product of row.products) products.append(node('small',product.code+' · '+product.centers.join(' / ')));
+    part.append(products);tr.append(part,node('td',componentQuantity(row.required)+' '+row.unit,'number'),node('td',componentQuantity(row.total)+' '+row.unit,'number'),node('td',componentQuantity(row.shortage)+' '+row.unit,'number arrival-demo-shortage'));
+    const suppliers=[...new Set(row.deliveries.map(item=>item.supplier))];
+    tr.append(node('td',suppliers.join(' / ') || (row.suppliers ?? []).map(item=>item.supplier).join(' / ') || '미확인'));
+    const statement=node('td','');
+    if(row.status==='found' && row.statementQuantity!==null) {
+      statement.append(node('strong',fmt.format(row.statementQuantity)+(row.unit==='EA'?'개':' '+row.unit)+' 입고예정','arrival-live-quantity'));
+    }
+    const labels={found:'당일 명세서 확인','not-found':'당일 조회 결과 없음','not-checked':'아직 조회하지 않음',error:'조회 확인 실패'};
+    if(row.status!=='found') statement.append(node('span',labels[row.status],'arrival-demo-unconfirmed'));
+    const statementDetails=node('details','','arrival-live-details');
+    statementDetails.append(node('summary','상세보기'),node('small',labels[row.status]));
+    for(const item of row.deliveries) {
+      statementDetails.append(node('small','납품번호 '+item.deliveryNo),node('small',fmt.format(item.quantity)+' '+item.unit+' · '+item.receiptStatus));
+    }
+    if(row.checkedAt) statementDetails.append(node('small','확인 '+dateTime.format(new Date(row.checkedAt))));
+    if(row.message) statementDetails.append(node('small',row.message));
+    statement.append(statementDetails);
+    if(row.statementQuantity!==null && row.statementQuantity<row.shortage) statement.append(node('small','부족수량보다 '+fmt.format(row.shortage-row.statementQuantity)+' '+row.unit+' 적음','arrival-demo-remaining'));
+    const time=node('td','','arrival-demo-time');
+    if(row.status!=='found') {time.classList.add('arrival-demo-time-unknown');time.append(node('strong','입고 판단 보류'),node('small','당일 납품 확인 필요'));}
+    for(const supplier of suppliers) {
+      const saved=supplierArrivalTimes[supplier];
+      const value=typeof saved==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved) ? saved : '';
+      if(value) {const [h,m]=value.split(':').map(Number);time.append(node('strong',(h<12?'오전 ':'오후 ')+(h%12 || 12)+':'+String(m).padStart(2,'0')+'경'),node('small','업체별 평소 입고시간 기준'));}
+      else time.append(node('strong','시간 미설정','arrival-live-unset'),node('small','업체별 평소 입고시간 기준'));
+      if(suppliers.length>1) time.append(node('small',supplier));
+    }
+    tr.append(statement,time);
+    ['외주품번 / 품목명','필요수량','재고수량','부족수량','업체','입고예정수량','입고예정시간'].forEach((label,index)=>{tr.cells[index].dataset.label=label;});
+    output.append(tr);
+  }
+  if(!rows.length) {const td=output.insertRow().insertCell();td.colSpan=7;td.textContent=componentStockResult.error || '선택 조건에 확인된 부족 외주품이 없습니다.';}
+  for(const supplier of [...new Set(all.flatMap(row=>row.deliveries.map(item=>item.supplier)))]) {
+    const label=node('label',supplier);const input=node('input','');input.type='time';input.dataset.supplier=supplier;
+    if(typeof supplierArrivalTimes[supplier]==='string') input.value=supplierArrivalTimes[supplier];
+    label.append(input);settings.append(label);
+  }
+}
+byId('arrival-live-apply').addEventListener('click',()=>{
+  const fields=[...byId('arrival-live-setting-fields').querySelectorAll('input')];
+  if(fields.some(field=>!field.reportValidity())) return;
+  const next={...supplierArrivalTimes};for(const field of fields) next[field.dataset.supplier]=field.value;
+  try {localStorage.setItem(arrivalTimeStorageKey,JSON.stringify(next));supplierArrivalTimes=next;renderLiveArrival();byId('arrival-live-setting-status').textContent='이 PC의 현황판에만 반영했습니다. ERP는 변경하지 않았습니다.';}
+  catch {byId('arrival-live-setting-status').textContent='이 PC에 시간을 보관하지 못했습니다.';}
+});
 function renderArrivalDemo() {
   const output = byId('arrival-demo-rows');
   const query = byId('component-stock-item').value.trim().toUpperCase();
@@ -1194,13 +1270,18 @@ function renderArrivalDemo() {
   if (!rows.length) { const tr=output.insertRow(); const td=tr.insertCell(); td.colSpan=7; td.textContent='이 조건에 해당하는 예시 품목이 없습니다. 전체 워크센터를 선택하고 검색어를 지우면 예시 3건을 볼 수 있습니다.'; }
 }
 function selectComponentView(arrival) {
-  byId('component-arrival-demo').hidden = !arrival;
-  byId('component-stock-status').hidden = arrival;
-  byId('component-stock-rows').hidden = arrival;
-  byId('component-view-saved').setAttribute('aria-pressed',String(!arrival));
-  byId('component-view-arrival').setAttribute('aria-pressed',String(arrival));
-  if (arrival) renderArrivalDemo();
+  const demo=arrival===true;const live=arrival==='live';const saved=!demo && !live;
+  byId('component-arrival-demo').hidden = !demo;
+  byId('component-arrival-live').hidden = !live;
+  byId('component-stock-status').hidden = !saved;
+  byId('component-stock-rows').hidden = !saved;
+  byId('component-view-live').setAttribute('aria-pressed',String(live));
+  byId('component-view-saved').setAttribute('aria-pressed',String(saved));
+  byId('component-view-arrival').setAttribute('aria-pressed',String(demo));
+  if (demo) renderArrivalDemo();
+  if (live) renderLiveArrival();
 }
+byId('component-view-live').addEventListener('click',()=>selectComponentView('live'));
 byId('component-view-saved').addEventListener('click',()=>selectComponentView(false));
 byId('component-view-arrival').addEventListener('click',()=>selectComponentView(true));
 byId('arrival-demo-apply').addEventListener('click',()=>{
@@ -1211,9 +1292,10 @@ byId('arrival-demo-apply').addEventListener('click',()=>{
 });
 for (const id of ['component-stock-center','component-stock-shortages']) byId(id).addEventListener('change',renderArrivalDemo);
 byId('component-stock-item').addEventListener('input',renderArrivalDemo);
-selectComponentView(true);
+selectComponentView(false);
 
 function renderComponentStock() {
+  renderLiveArrival();
   const status = byId('component-stock-status');
   const output = byId('component-stock-rows');
   output.replaceChildren();
@@ -1730,7 +1812,7 @@ monthlyMonth.addEventListener('change',()=>{
 });
 monthlyCenter.addEventListener('change',loadMonthlyAnalysis);
 
-document.title = "비가동 ZERO화 · " + teamLabel(activeTeam);
+document.title = "하나로 모은 정보, 한눈에 보는 우신 · " + teamLabel(activeTeam);
 byId('dashboard-team').textContent = activeTeam.factory+' · 생산'+activeTeam.number+'반';
 byId('team-defect-title').querySelector('.soft-mint-heading').textContent = activeTeam.department+' 불량';
 byId('defect-heading').textContent = activeTeam.department+' 불량 내역';

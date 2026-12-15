@@ -114,17 +114,25 @@ export async function selectProductionDepartment(page,frame) {
 
 export async function openProductionReport(page) {
   const openReport = page.locator('#TopOpenPageList li').filter({hasText:/작업실적조회/}).locator('#btnCloseOpenPage');
-  if (await openReport.count() === 1) {
+  if (await openReport.count() === 1 && await page.locator('#TopOpenPageList').getByText('작업실적조회',{exact:true}).isVisible()) {
     await page.locator('#TopOpenPageList').getByText('작업실적조회',{exact:true}).click({timeout});
-    await openReport.click({timeout});
-    await page.locator('iframe[id="501504_iframe"]').waitFor({state:'detached',timeout});
+    await page.frameLocator('iframe[id="501504_iframe"]').locator('#cmbBizUnit_ul').waitFor({state:'visible',timeout});
+    return;
   }
-  const input = page.locator('#inputProgramQuery');
-  if (!await input.isVisible()) await page.locator('#btnProgramQueryArea a').click({timeout});
+  let input = page.locator('#inputProgramQuery');
+  if (!await input.isVisible()) {
+    const expanded=page.locator('#inputQeuryAreaText');
+    if(await expanded.isVisible()) input=expanded;
+    else {
+      await page.getByRole('button',{name:'프로그램조회',exact:true}).click({timeout});
+      if(!await input.isVisible() && await expanded.isVisible()) input=expanded;
+    }
+  }
   await input.fill('작업실적조회',{timeout});
-  await input.press('Enter',{timeout});
-  const result = page.locator('#pageProgramQueryArea')
-    .getByText('작업실적조회',{exact:true}).filter({visible:true});
+  if(await page.locator('#inputQeuryAreaText').isVisible()) await page.locator('#btnProgramQeuryArea').click({timeout});
+  else await input.press('Enter',{timeout});
+  const result = page.locator('#pageProgramQueryArea a')
+    .filter({hasText:/작업실적조회\s*$/}).filter({visible:true});
   await result.first().waitFor({state:'visible',timeout}).catch(() => {
     throw new Error('ERP 일반 메뉴 검색에서 작업실적조회를 찾을 수 없습니다. 조회 권한을 확인하세요.');
   });
@@ -133,11 +141,24 @@ export async function openProductionReport(page) {
   await page.locator('iframe[id="501504_iframe"]').waitFor({state:'attached',timeout});
 }
 
+export async function ensureErpReady(page,config) {
+  // A collapsed menu-search toggle is not proof that the login session expired.
+  const ready=()=>page.locator('#btnDashboard').isVisible();
+  if(await ready()) return;
+  const current=page.url();
+  if(!current || current==='about:blank' || new URL(current).origin!==new URL(config.url).origin) {
+    await page.goto(config.url,{waitUntil:'domcontentloaded',timeout});
+  }
+  try { await page.locator('#btnDashboard').waitFor({state:'visible',timeout:20000}); }
+  catch {
+    const password=page.locator('input[type="password"]:visible');
+    if(await password.count()) throw new Error('ERP 로그인 화면입니다. 현재 열린 조회용 창에 로그인하세요.');
+    throw new Error('ERP 업무 화면의 로딩을 확인하지 못했습니다. 로그인 만료로 판단하지 않았습니다. 열린 창의 화면 상태를 확인하세요.');
+  }
+}
+
 export async function queryKSystem(page, config, day) {
-  await page.goto(config.url,{waitUntil:'domcontentloaded',timeout});
-  await page.locator('#btnProgramQueryArea a').waitFor({state:'visible',timeout:90000}).catch(() => {
-    throw new Error('ERP 로그인 세션을 확인할 수 없습니다. 전용 Chrome에 로그인하세요.');
-  });
+  await ensureErpReady(page,config);
   await openProductionReport(page);
   const frame = page.frameLocator('iframe[id="501504_iframe"]');
   const factory = frame.locator('#cmbBizUnit_ul');
@@ -186,7 +207,7 @@ export async function queryKSystem(page, config, day) {
     const deadline = Date.now() + timeout;
     for (;;) {
       const sheet = await grid.evaluate(readSheet,{},{timeout});
-      if (sheet && JSON.stringify(sheet) !== before &&
+      if (sheet && (JSON.stringify(sheet) !== before || (responseAt && Date.now()-responseAt>=900)) &&
           sheet.rows.some(row=>row.includes('TOTAL') || row.includes(erpScope().department))) {
         await verify();
         return productionSnapshot(sheet,day);
