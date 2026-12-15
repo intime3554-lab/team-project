@@ -1007,3 +1007,57 @@ article.productivity-card .inline-overview .overview-period{font-size:13px;color
 .blueprint-header>div:first-child h1{font-size:clamp(24px,6.35cqi,54px);word-break:keep-all;text-wrap:balance}
 @media(max-width:919px){.blueprint-header>div:first-child{width:100%}.blueprint-header>div:first-child h1{white-space:normal}}
 .quick-nav-heading strong{word-break:keep-all;white-space:normal;line-height:1.4}
+
+/* Production dashboard: compact controls and summary */
+body{background:#eff4f5}
+@media(min-width:920px){body{padding-left:40px}}
+.dashboard-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:10px 18px;background:white;border:1px solid #d6e3e6;border-radius:10px}
+.dashboard-controls .query-toolbar,.dashboard-controls #dashboard-team-picker,.dashboard-controls .status{margin:0;padding:0;border:0;gap:12px;min-width:0;flex-wrap:wrap}
+.dashboard-controls #dashboard-team-picker{border-left:1px solid #dae4e6;padding-left:10px}
+.dashboard-controls .dashboard-team-group a{font-size:14px}
+.dashboard-controls .status{margin-left:auto;overflow-wrap:anywhere}
+.dashboard-controls #status:before{content:"●";margin-right:8px}
+.dashboard-controls #stamp{font-size:14px;color:#35666a}
+.panel #day-context:not([hidden]){display:inline-flex;margin:0 18px 12px 0;font-size:14px}
+.panel #center-note:not([hidden]){display:inline;font-size:14px}
+.panel .product-table-frame{margin-top:8px}
+#quick-summary{margin:14px 0 18px;gap:12px}
+#quick-summary article{border-radius:12px;box-shadow:0 3px 8px #143f4807;padding:0;min-height:0;grid-template-rows:auto auto auto}
+#quick-summary article h2{font-size:clamp(13px,1.1vw,16px);border:0;padding:16px 2px 0;margin:0}
+#quick-summary .value{font-size:clamp(18px,2vw,31px);letter-spacing:-.035em;padding:8px 0 12px;margin:0;font-variant-numeric:tabular-nums}
+#quick-summary button{font-size:13px;background:transparent;color:#526e78;min-height:32px;height:32px}
+#quick-summary button:after,.productivity-card>button:after{content:'  ›';font-size:16px}
+#quick-summary article:has(#component-stock-value.has-shortage){background:#fff6f5;border-color:#eac0be}
+#quick-summary #component-stock-value.has-shortage,#quick-summary #defect-value.has-shortage{color:#b42e43}
+#quick-summary article:has(#component-stock-value.has-shortage) .soft-mint-heading{background:linear-gradient(transparent 54%,#ffdbd5 54% 91%,transparent 91%)}
+#quick-summary article:has(.has-shortage) #component-stock-details{color:#9c2136;border-color:#eedbd9}
+#quick-summary #attainment-basis.below-target{color:#9b580c}
+@media(min-width:920px){
+  .panel,.productivity-card{border-radius:12px;padding:20px 22px;margin-bottom:15px}
+  .panel h2,.productivity-card h2{font-size:21px}
+  #detail-scroll{max-height:427px}
+  .overview-stat strong{font-size:26px}
+  .overview-stat span,.overview-bar-row{font-size:15px}
+  .overview-bar-row{grid-template-columns:34% 1fr 110px}
+  #stock-overview .overview-bar-row{grid-template-columns:190px 1fr 80px}
+  .overview-plot h3{font-size:16px}
+}
+.overview-stat{border-left:3px solid #8ccac0;padding-left:16px}
+.overview-stat[data-tone=shortage]{border-color:#be4352}
+.overview-bar-track{height:9px}
+#productivity-overview .overview-plot:last-child .overview-bar{background:#6795a0}
+#productivity-overview .overview-plot:last-child .overview-bar-row:nth-child(2) .overview-bar{background:#c05d42}
+
+/* Keep sticky columns and the separate scroll gutter. */
+#detail-scroll:has(#make-col:not([hidden])){--detail-table-min:1200px;--date-col-width:100px;--model-col-width:56px;--code-col-width:154px}
+#detail-scroll table :is(th,td){padding:10px 6px;font-size:13px;line-height:1.45}
+#detail-scroll table thead th,#detail-scroll table thead th:is(#opening-col,#make-col,#target-col,#stock-shortage-col,#shortage-col){background:#e5efef;color:#214951;font-weight:650;border:0;border-bottom:1px solid #cedfdf;padding-block:14px;height:auto}
+#detail-scroll table thead th::before{display:none}
+#detail-scroll.single-plan .column-date{display:none}
+#detail-scroll:has(#make-col:not([hidden])) thead th:nth-child(n+6){width:7%;min-width:82px}
+#detail-scroll:has(#make-col:not([hidden])) thead th:nth-child(4){min-width:0}
+#detail-scroll table tbody td:not([colspan]):nth-child(4){white-space:normal;overflow-wrap:anywhere}
+#detail-scroll table :is(th,td):last-child{padding-right:16px}
+#detail-scroll table tr :is(th,td):is(:nth-child(6),:nth-child(9),:nth-child(11)){border-left:1px solid #e1ebec}
+#detail-scroll table tbody tr.work-center-group td,#detail-scroll table .column-total td{background:#f7fafa;color:#375d64;font-weight:600}
+#detail-scroll table :is(td.has-stock-shortage,td.has-shortage,.shortage-row td.shortage-value){color:#b5243c;background:#fff4f3;font-weight:700}

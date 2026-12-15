@@ -98,8 +98,9 @@ async function load({background=false} = {}) {
     byId('status').textContent = activeAction === 'refresh' ? '갱신 중' : attempt?.status === 'error' ? '갱신 실패' :
       attempt?.status === 'running' ? '갱신 중' : latest ? '갱신 완료' : '데이터 소스 미연결';
     byId('status').parentElement.dataset.error = activeAction !== 'refresh' && attempt?.status === 'error';
-    byId('stamp').textContent = '매일 오전 10시 KST · 마지막 성공 ' +
+    byId('stamp').title = '매일 오전 10시 KST · 마지막 성공 ' +
       (latest ? dateTime.format(new Date(latest.updated)) : '—');
+    byId('stamp').textContent = latest ? new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(latest.updated)) : '—';
     byId('message').textContent = actionMessage || attempt?.message || '';
     for (const key of ['production','shipping','planning']) {
       const summary = data.summaries[key];
@@ -123,6 +124,9 @@ async function load({background=false} = {}) {
     const priorDates = rows.length
       ? rows.map(row=>row.priorDay ?? previousCalendarDay(row.day)).sort()
       : [data.priorDay ?? previousCalendarDay(data.from),data.priorDay ?? previousCalendarDay(data.to)];
+    byId('detail-scroll').classList.toggle('single-plan',planning &&
+      detailDates[0]===detailDates.at(-1) && priorDates[0]===priorDates.at(-1) &&
+      detailDates[0]===selectedDay && priorDates[0]===byId('previous-day-label').dateTime);
     renderColumnDate('opening-col',planning ? '사내재고' : '전일재고',planning ? detailDates : priorDates);
     renderColumnDate('production-col',planning ? '전일 생산실적' : '생산수량',planning ? priorDates : detailDates);
     renderColumnDate('delivery-col',planning ? '전일 납품계획' : '납품계획 수량',planning ? priorDates : detailDates);
@@ -130,9 +134,9 @@ async function load({background=false} = {}) {
     renderColumnDate('target-col','계획일 납품량',detailDates);
     byId('opening-col').hidden = byId('production-col').hidden = byId('delivery-col').hidden = byId('shortage-col').hidden = !calculated;
     byId('quantity-col').hidden = data.metric==='inventory';
-    renderColumnDate('quantity-col',planning ? '생산계획 반영 재고' : data.metric === 'shipping' ? '납품계획 수량' : '생산수량',detailDates);
-    renderColumnDate('stock-shortage-col','사내재고 기준 부족',detailDates);
-    renderColumnDate('shortage-col',planning ? '생산계획 반영 후 부족' : '부족수량',detailDates);
+    renderColumnDate('quantity-col',planning ? '계획 반영 재고' : data.metric === 'shipping' ? '납품계획 수량' : '생산수량',detailDates);
+    renderColumnDate('stock-shortage-col','현재 부족',detailDates);
+    renderColumnDate('shortage-col',planning ? '계획 후 부족' : '부족수량',detailDates);
     const grouped = new Map();
     for (const row of rows) {
       const key = JSON.stringify([row.day,data.metric === 'production' ? row.workCenter : null,row.code,row.unit]);
@@ -341,6 +345,8 @@ async function loadAttainment(day,params,stockReport,generation) {
   const gaps = byId('production-gaps');
   const basis = byId('attainment-basis');
   basis.textContent = '조회 중';
+  basis.title = '';
+  basis.classList.remove('below-target');
   byId('defect-value').textContent = '조회 중';
   byId('defect-basis').textContent = '';
   byId('defect-records').replaceChildren(node('p','불량 내역 조회 중','empty'));
@@ -366,7 +372,8 @@ async function loadAttainment(day,params,stockReport,generation) {
       section.replaceChildren(node('p','확인된 직전 생산실적이 없습니다.','empty'));
       return;
     }
-    basis.textContent = actualDay;
+    basis.title = '실적 기준일 ' + actualDay;
+    basis.closest('article').querySelector('h2 span').textContent = actualDay===previousCalendarDay(day) ? '전일 생산계획 달성률' : '직전 생산계획 달성률';
     void loadDefects(actualDay,generation);
     void loadProductionGaps(actualDay,params,generation);
     const [plan,production,shipping] = await Promise.all([
@@ -379,6 +386,7 @@ async function loadAttainment(day,params,stockReport,generation) {
     const cards = node('div','','attainment-cards');
     section.replaceChildren(title,cards);
     const planned = plan.rows.filter(row=>row.day===actualDay);
+    basis.textContent = '—';
     for (const [label,field,actual,actualLabel,planLabel] of [
       ['생산계획 달성률','targetProduction',production,'생산실적','생산계획'],
       ['납품계획 등록 달성률','targetDelivery',shipping,'등록 납품계획','계획일 납품량']
@@ -387,6 +395,7 @@ async function loadAttainment(day,params,stockReport,generation) {
       card.append(node('h4',label));
       cards.append(card);
       const units = new Set([...planned.map(row=>row.unit),...Object.keys(actual.totals)]);
+      if (field==='targetProduction' && units.size>1 && !units.has('EA')) basis.textContent = '단위별 확인';
       if (!units.size) card.append(node('p','비교할 실적일 데이터가 없습니다.','empty'));
       for (const unit of units) {
         const {sum:target,known} = fieldTotal(planned.filter(row=>row.unit===unit),field);
@@ -394,6 +403,11 @@ async function loadAttainment(day,params,stockReport,generation) {
         const rate = target>0 && amount!==null ? amount/target*100 : null;
         const value = rate===null ? '—' : new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}).format(rate)+'%';
         const belowTarget = rate!==null && rate<100;
+        if (field==='targetProduction' && (units.size===1 || unit==='EA')) {
+          basis.textContent = value;
+          basis.classList.toggle('below-target',belowTarget);
+          basis.title += ' · ' + unit;
+        }
         const ring = node('div','',belowTarget ? 'attainment-ring below-target' : 'attainment-ring');
         ring.style.setProperty('--progress',Math.max(0,Math.min(100,rate??0))+'%');
         ring.setAttribute('role','img');
