@@ -5,11 +5,19 @@
 <div class="actions"><label>계획 기준일<input type="date" id="erp-day" required></label><button id="login" type="button">ERP 로그인</button><button class="primary" id="refresh" type="button">지금 갱신</button><button id="shared-update" type="button" hidden aria-describedby="shared-update-status">공유폴더 업데이트</button><p id="shared-update-status" role="status" hidden></p><p id="day-context" class="day-context" hidden><span>전일 <time id="previous-day-label"></time></span><span>계획일 <time id="planning-day-label"></time></span></p></div>
 <img class="header-muffler" src="/sorento-muffler.png?v=sorento-side" alt="청록색 배기 경로가 보이는 쏘렌토 MQ4 측면 투시 이미지" width="1672" height="941">
 </header>
-<div class="wooshin-intro">
+<div class="wooshin-intro" id="wooshin-intro">
+  <p class="wooshin-checking" hidden>ERP 자료 확인 중…</p>
   <p class="wooshin-slogan">제조혁신을 위한 미래의 발걸음, 생산현장</p>
-  <div class="wooshin-walker">
-    <span class="wooshin-walk-sprite" aria-hidden="true"></span>
-    <span class="wooshin-name">우신이</span>
+  <img class="wooshin-hug" src="/wooshin-hug.png" alt="" width="120" height="90">
+  <div class="wooshin-walkers">
+    <div class="wooshin-walker">
+      <span class="wooshin-walk-sprite" aria-hidden="true"></span>
+      <span class="wooshin-name">우신이</span>
+    </div>
+    <div class="wooshin-walker wooshina">
+      <span class="wooshin-walk-sprite" aria-hidden="true"></span>
+      <span class="wooshin-name">우신아</span>
+    </div>
   </div>
 </div>
 <nav id="dashboard-team-picker" aria-label="공장 및 생산반"></nav>

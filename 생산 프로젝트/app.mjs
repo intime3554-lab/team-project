@@ -63,6 +63,40 @@ const today = () => moveDay(previousDay(),1);
 const profile = join(runtimeRoot,'chrome-profile');
 const erpLock = new Store(join(runtimeRoot,'production.sqlite'));
 
+function allocateEs100Stock(rows) {
+  const lots = new Map();
+  for (const row of rows) {
+    const center = rowWorkCenters(row);
+    if (center.length!==1 || row.unit!=='EA') continue;
+    const main = row.code==='H28600-ES100' && workCenterCode(center[0])==='153K30';
+    const half = row.code==='H28600-ES100_H' && workCenterCode(center[0])==='153K31';
+    if (!main && !half) continue;
+    const pair = lots.get(row.day) ?? {};
+    pair[main ? 'main' : 'half'] = row;
+    lots.set(row.day,pair);
+  }
+  for (const {main,half} of lots.values()) {
+    if (!main || !half || ![main.openingStock,main.targetDelivery,half.openingStock,half.targetDelivery].every(Number.isFinite)) continue;
+    const transfer = Math.min(main.openingStock-main.targetDelivery,half.targetDelivery-half.openingStock);
+    if (transfer<=0) continue;
+    main.sharedStockAdjustment = -transfer;
+    half.sharedStockAdjustment = transfer;
+    if (Number.isFinite(main.quantity)) main.quantity -= transfer;
+    if (Number.isFinite(half.quantity)) half.quantity += transfer;
+  }
+}
+
+function refreshWindowLayout(args) {
+  if (process.platform !== 'win32') return Promise.resolve('');
+  return new Promise(resolve=>{
+    execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',
+      join(base,'refresh-windows.ps1'),...args],{windowsHide:true,timeout:12000},(error,stdout)=>{
+      if (error) console.error('Refresh window layout:',error.message);
+      resolve(error ? '' : stdout.trim());
+    });
+  });
+}
+
 async function getErpContext() {
   if (signedInContext) return signedInContext;
   const context = await launch(profile);
@@ -82,7 +116,9 @@ const assets = new Map([
     ['/wooshin-network.png',['wooshin-network.png','image/png']],
     ['/sorento-muffler.png',['sorento-muffler.png','image/png']],
     ['/workcenter-mascots.png',['workcenter-mascots.png','image/png']],
-    ['/wooshin-walk.png',['wooshin-walk.png','image/png']]
+    ['/wooshin-walk.png',['wooshin-walk.png','image/png']],
+    ['/wooshina-walk.png',['wooshina-walk.png','image/png']],
+    ['/wooshin-hug.png',['wooshin-hug.png','image/png']]
   ]);
   const send = (res,code,body) => res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(body));
 
@@ -144,6 +180,8 @@ async function createDashboard(team) {
   async function refresh(day = previousDay(),planningDay,session=signedInContext,batchToken) {
     const token = batchToken ?? process.pid + ':' + randomUUID();
     if (!batchToken && !erpLock.claim(token)) return {status:'busy',message:'갱신 또는 ERP 로그인 창이 이미 실행 중입니다.'};
+    let placement, manualContext;
+    let completed = false;
     try {
       history.start(token,planningDay ?? day);
       const config = await readJson(configPath);
@@ -151,7 +189,10 @@ async function createDashboard(team) {
       let productionSaved = false;
       const metricErrors = [];
       const context = session ?? await getErpContext();
-      if (!batchToken) await context.pages()[0]?.bringToFront();
+      if (!batchToken) {
+        manualContext = context;
+        placement = await refreshWindowLayout(['-Profile',profile]);
+      }
       const rows = await withErpScope(team,()=>collect(config,profile,day,{
         context,planningDay,
         plannedCenters:actualDay=>registeredProduction.report(actualDay,actualDay).rows
@@ -181,6 +222,7 @@ async function createDashboard(team) {
       const result = metricErrors.length ? {status:'partial',count:rows.length,message:'일부 ERP 지표의 갱신에 실패했습니다.'}
         : {status:'ok',count:rows.length};
       history.finish(token,result.status,result.message);
+      completed = true;
       return result;
     } catch (error) {
       const message = error.code === 'ENOENT' ? erpSetupMessage : error.message.split('\n')[0].slice(0,220);
@@ -189,7 +231,14 @@ async function createDashboard(team) {
       history.finish(token,'error',message);
       return {status:'error',message};
     } finally {
-      if (!batchToken) erpLock.release(token);
+      if (!batchToken) {
+        try {
+          if (completed) await manualContext?.close().catch(error=>console.error(error.message));
+          if (placement) await refreshWindowLayout(['-Placement',placement]);
+        } finally {
+          erpLock.release(token);
+        }
+      }
     }
   }
 
@@ -303,7 +352,16 @@ async function createDashboard(team) {
         const matches = suppliers.length>0 && Number.isFinite(row.total) && suppliers.every(stock=>
           stock.quantity===row.total && Number.isFinite(stock.line) && stock.line===(row.line ?? 0) &&
           Number.isFinite(stock.raw) && stock.raw===(row.raw ?? 0));
-        return {...row,suppliers,supplierMatch:matches};
+        // A supplier row is a view of warehouse stock, not an extra inventory bucket.
+        const stock = suppliers[0];
+        const covered = stock && row.total===null && Number.isFinite(row.required) &&
+          Number.isFinite(row.raw) && row.raw>=0 && Number.isFinite(stock.line) && stock.line>=0 &&
+          (row.line===null || row.line===stock.line) &&
+          Number.isFinite(stock.quantity) && stock.quantity>=stock.line+row.raw &&
+          suppliers.every(entry=>entry.raw===row.raw && entry.line===stock.line && entry.quantity===stock.quantity)
+          ? {line:stock.line,raw:row.raw,quantity:stock.line+row.raw} : null;
+        const verifiedStock = covered && covered.quantity>=row.required ? covered : null;
+        return {...row,suppliers,supplierMatch:matches,verifiedStock,shortage:verifiedStock ? 0 : row.shortage};
       });
       return send(res,200,{day,rows:compared,savedAt:days[0]?.updated,supplierSavedAt:supplierReport.days[0]?.updated,
         supplierError:supplierReport.attempt?.day===day && supplierReport.attempt.status==='error' ? supplierReport.attempt.message : '',
@@ -397,7 +455,13 @@ async function createDashboard(team) {
       const to = url.searchParams.get('to') || day;
       if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) return send(res,400,{message:'날짜 범위를 확인하세요.'});
       const itemQuery = url.searchParams.get('item') ?? '';
-      const result = metrics.get(metric).report(from,to,itemQuery);
+      const shareEs100 = metric==='planning' && team===defaultTeam;
+      const result = metrics.get(metric).report(from,to,shareEs100 ? '' : itemQuery);
+      if (shareEs100) {
+        allocateEs100Stock(result.rows);
+        if (itemQuery) result.rows = result.rows.filter(row=>
+          [row.code,row.name,row.model,...rowWorkCenters(row)].join(' ').toLocaleLowerCase().includes(itemQuery.toLocaleLowerCase()));
+      }
       if (metric==='planning') {
         const registered = registeredProduction.report(from,to,itemQuery);
         const completed = new Set(result.days.map(row=>row.day));

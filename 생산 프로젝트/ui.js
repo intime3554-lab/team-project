@@ -156,7 +156,7 @@ async function load({background=false} = {}) {
     const detailed = [...grouped.values()];
     if (planning) for (const row of detailed) {
       const gap = Number.isFinite(row.openingStock) && Number.isFinite(row.targetDelivery)
-        ? row.targetDelivery-row.openingStock : null;
+        ? row.targetDelivery-row.openingStock-(row.sharedStockAdjustment ?? 0) : null;
       row.stockShortage = gap===null ? null : Math.max(0,gap);
       row.postPlanShortage = gap===null || !Number.isFinite(row.targetProduction)
         ? null : Math.max(0,gap-row.targetProduction);
@@ -208,6 +208,12 @@ async function load({background=false} = {}) {
           node('td',row.openingStock === null ? '미확인' : fmt.format(row.openingStock) + (row.openingSource === '창고별 수불집계' ? ' (수불집계)' : row.openingSource === '창고별 재고조회' ? ' (창고)' : ''),planning ? 'number in-house-stock' : 'number'),
           node('td',fmt.format(row.production),'number'),node('td',fmt.format(row.delivery),'number')
         );
+        if (planning && row.sharedStockAdjustment) {
+          const incoming = row.sharedStockAdjustment>0;
+          tr.querySelector('.in-house-stock').append(node('small',
+            (incoming ? '153K30에서 +' : '153K31에 −')+fmt.format(Math.abs(row.sharedStockAdjustment))+' '+row.unit,
+            'component-stock-breakdown'));
+        }
         if (planning) tr.append(
           node('td',fmt.format(row.targetProduction),'number plan-production'),
           node('td',fmt.format(row.targetDelivery),'number plan-delivery'));
@@ -1040,6 +1046,30 @@ function renderStockTargets() {
   output.append(table);
 }
 
+const mascotIntro = byId('wooshin-intro');
+const mascotChecking = mascotIntro.querySelector('.wooshin-checking');
+const firstWalker = mascotIntro.querySelector('.wooshin-walker');
+const firstSprite = firstWalker.querySelector('.wooshin-walk-sprite');
+
+mascotIntro.addEventListener('animationend',event=>{
+  if (!mascotIntro.classList.contains('is-refreshing')) return;
+  if (event.target===firstWalker && event.animationName==='wooshin-meet') {
+    mascotIntro.classList.add('is-spinning');
+  } else if (event.target===firstSprite && event.animationName==='wooshin-spin') {
+    mascotIntro.classList.remove('is-spinning');
+  }
+});
+
+function showMascotRefresh(running) {
+  mascotIntro.classList.remove('is-spinning');
+  mascotIntro.classList.add('is-settled');
+  // Reset the opening scene before replaying it for this refresh.
+  if (running) void mascotIntro.offsetWidth;
+  mascotIntro.classList.toggle('is-settled',!running);
+  mascotIntro.classList.toggle('is-refreshing',running);
+  mascotChecking.hidden = !running;
+}
+
 async function action(kind) {
   if (activeAction) return;
   const dateControl = byId('erp-day');
@@ -1051,6 +1081,7 @@ async function action(kind) {
   dateControl.disabled = refresh.disabled = byId('login').disabled = true;
   byId('shared-update').disabled = true;
   if (kind === 'refresh') {
+    showMascotRefresh(true);
     refresh.textContent = '갱신 중…';
     progress.hidden = false;
     byId('status').textContent = '갱신 중';
@@ -1069,6 +1100,7 @@ async function action(kind) {
     actionMessage = '요청이 중단됐습니다. 로컬 프로그램 상태를 확인하세요.';
   } finally {
     activeAction = null;
+    if (kind==='refresh') showMascotRefresh(false);
     progress.hidden = true;
     refresh.textContent = '지금 갱신';
     dateControl.disabled = refresh.disabled = byId('login').disabled = false;
@@ -1142,7 +1174,7 @@ function renderComponentStock() {
   const wrap = node('div','','table-wrap component-stock-table');
   const table = node('table','');
   const head = table.createTHead().insertRow();
-  for (const label of ['외주품번','외주품명','단위','생산계획 상세','필요수량',
+  for (const label of ['외주품번','외주품명','단위','제품품번·생산계획','필요수량',
     '협력사별 현재고','생산라인 재고','원자재창고 재고','합계재고','부족수량']) {
     const cell = node('th',label);
     cell.scope = 'col';
@@ -1166,7 +1198,16 @@ function renderComponentStock() {
       for (const value of [row.code,row.name,row.unit]) tr.insertCell().textContent = value;
       const products = tr.insertCell();
       const details = node('details','','component-product-details');
-      details.append(node('summary','제품 '+fmt.format(matchedProducts.length)+'개'));
+      const codes = [...new Set(matchedProducts.map(product=>product.code))];
+      const summary = node('summary','제품 '+fmt.format(codes.length)+'개');
+      if (row.shortage>0) {
+        const linked = node('div','','component-shortage-products');
+        linked.setAttribute('aria-label','부족 외주품 사용 제품품번');
+        for (const code of codes) linked.append(node('strong',code));
+        products.append(linked);
+        summary.textContent = '생산계획 상세';
+      }
+      details.append(summary);
       for (const product of matchedProducts) {
         const centers = label==='공용 외주품' ? product.centers : [];
         details.append(node('div',[product.code,...centers,componentQuantity(product.planned)+' '+product.unit,
@@ -1185,7 +1226,7 @@ function renderComponentStock() {
         }
       }
       supplierCell.append(node('small',suppliers.length ?
-        (row.supplierMatch ? '기존 합계와 창고별 수량 일치' : '합계 대조 미확인 · 추가 합산 보류') :
+        (row.supplierMatch ? '기존 합계와 창고별 수량 일치' : row.verifiedStock ? '생산라인·원자재창고 수량으로 부족 여부 확인' : '합계 대조 미확인 · 추가 합산 보류') :
         (supplierSavedAt ? '일치하는 조회 내역 없음' : '미확인')));
       const supplierTotal = suppliers.length===1 ? suppliers[0].quantity : null;
       if (Number.isFinite(supplierTotal) && Number.isFinite(row.total) && Math.abs(row.total-supplierTotal)>=0.005) {
@@ -1195,8 +1236,12 @@ function renderComponentStock() {
       }
       const matchingSupplier = row.supplierMatch && suppliers.length===1 ? suppliers[0] : null;
       const raw = row.raw ?? matchingSupplier?.raw;
-      for (const value of [row.line,raw]) tr.append(node('td',componentQuantity(value),'number'));
+      for (const value of [row.line ?? row.verifiedStock?.line,raw]) tr.append(node('td',componentQuantity(value),'number'));
       const total = node('td',componentQuantity(row.total),'number');
+      if (row.verifiedStock) {
+        total.append(node('small','생산라인 + 원자재 확인분 '+componentQuantity(row.verifiedStock.quantity)+' '+row.unit,
+          'component-stock-breakdown'));
+      }
       const warehouses = new Map((matchingSupplier?.otherWarehouses ?? []).map(warehouse=>[warehouse.name,warehouse.quantity]));
       for (const warehouse of row.otherWarehouses ?? []) warehouses.set(warehouse.name,warehouse.quantity);
       if (warehouses.size && Number.isFinite(row.total) && Number.isFinite(row.line)) {

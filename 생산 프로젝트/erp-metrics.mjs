@@ -574,6 +574,7 @@ export async function lookupClosingStock(page,day,code) {
 export function registeredProductionRows(table,day,workCenter) {
   const kind = requireColumn(table,'구분');
   const inHouse = requireColumn(table,'사내재고');
+  const partNumber = table.columns.findIndex(column=>column.label==='품번');
   const itemColumns = ['정규계획','수정계획','생산실적'].flatMap(label=>
     table.columns.flatMap((column,index)=>column.label===label?[index]:[]));
   if (!itemColumns.length) throw new Error('생산품번 표시 열을 확인할 수 없습니다.');
@@ -596,9 +597,12 @@ export function registeredProductionRows(table,day,workCenter) {
     }
     if (row[kind]==='납품계획') {
       current = undefined;
-      code = [...itemColumns.map(index=>normalize(row[index])),...row.map(normalize)]
-        .find(value=>/^[A-Z0-9][A-Z0-9 ._]*-[A-Z0-9 ._/-]+$/i.test(value)) ?? '';
+      code = normalize(row[partNumber]) || ([...itemColumns.map(index=>normalize(row[index])),...row.map(normalize)]
+        .find(value=>/^[A-Z0-9][A-Z0-9 ._]*-[A-Z0-9 ._/-]+$/i.test(value)) ?? '');
     } else if (row[kind]==='생산계획') {
+      const explicit = normalize(row[partNumber]);
+      if (explicit && code && explicit!==code) throw new Error('ERP 납품계획과 생산계획의 품번이 일치하지 않습니다. '+workCenter);
+      code = explicit || code;
       if (!code) throw new Error('생산계획 행의 품번을 확인할 수 없습니다. '+workCenter);
       const plan = quantity(row[daily[0]]);
       if (plan<0) throw new Error('음수 생산계획 수량을 확인하세요. '+code);
