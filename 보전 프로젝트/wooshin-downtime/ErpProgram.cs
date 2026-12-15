@@ -96,7 +96,7 @@ class MainForm:Form {
     readonly JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=64*1024*1024,RecursionLimit=100};
     readonly string adapter=Program.Resource("erp-automation.js");
     readonly string profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WooshinDowntime","erp-8100-profile");
-    readonly Form erpWindow=new Form();readonly ComboBox period=new ComboBox();readonly DateTimePicker month=new DateTimePicker();readonly Label rangeText=new Label();readonly FlowLayoutPanel periodButtons=new FlowLayoutPanel();bool closingSaved,isClosing;WebView2 activeWeb;CoreWebView2Environment environment;readonly List<WebView2> popupViews=new List<WebView2>();
+    readonly Form erpWindow=new Form();bool closingSaved,isClosing;WebView2 activeWeb;CoreWebView2Environment environment;readonly List<WebView2> popupViews=new List<WebView2>();
     CancellationTokenSource cts;bool ready,busy;string siteAlert;List<Ranking> rankings;DateTime resultFrom,resultTo;
     Dictionary<string,CenterDetails> centerDetails=new Dictionary<string,CenterDetails>(StringComparer.Ordinal);
     List<DowntimeRow> originalRows;LocalEditSession localEdits=new LocalEditSession();
@@ -110,17 +110,13 @@ class MainForm:Form {
         Text="비가동 원인 분석 프로그램"; Width=1160;Height=810;MinimumSize=new Size(940,670);StartPosition=FormStartPosition.CenterScreen;
         Font=new Font("맑은 고딕",10);BackColor=Color.FromArgb(243,246,250);
         var layout=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=6,ColumnCount=1,Padding=new Padding(24)};
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,108));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,46));Controls.Add(layout);
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,76));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,46));Controls.Add(layout);
         var heading=new Label{Text="비가동 원인 분석 프로그램",Font=new Font("맑은 고딕",23,FontStyle.Bold),ForeColor=Color.FromArgb(22,38,65),Dock=DockStyle.Fill};layout.Controls.Add(heading,0,0);
-        periodButtons.Dock=DockStyle.Fill;periodButtons.WrapContents=true;
-        string[] names=ErpPeriods.Names;
-        for(int i=0;i<names.Length;i++){int index=i;var b=new Button();StyleButton(b,names[i],i<5?130:160);b.Margin=new Padding(0,0,10,8);b.Click+=(o,e)=>{if(!busy){period.SelectedIndex=index;UpdatePeriod();}};periodButtons.Controls.Add(b);}layout.Controls.Add(periodButtons,0,1);
         var range=new FlowLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(8),BackColor=Color.White,WrapContents=false};
-        period.DropDownStyle=ComboBoxStyle.DropDownList;period.Width=175;period.Items.AddRange(names);period.SelectedIndex=0;period.SelectedIndexChanged+=(o,e)=>UpdatePeriod();range.Controls.Add(period);
-        month.Format=DateTimePickerFormat.Custom;month.CustomFormat="yyyy년 MM월";month.ShowUpDown=true;month.Width=145;month.Value=ErpPeriods.Today();month.ValueChanged+=(o,e)=>UpdatePeriod();range.Controls.Add(month);
-        rangeText.Width=265;rangeText.Height=36;rangeText.TextAlign=ContentAlignment.MiddleLeft;range.Controls.Add(rangeText);
+        var defaults=ErpPeriods.DefaultRange(ErpPeriods.Today());DateStyle(from);DateStyle(to);from.Value=defaults.Item1;to.Value=defaults.Item2;from.AccessibleName="비가동일자 시작일";to.AccessibleName="비가동일자 종료일";
+        range.Controls.Add(Lab("비가동일자",100));range.Controls.Add(Lab("시작일",65));range.Controls.Add(from);range.Controls.Add(Lab("종료일",65));range.Controls.Add(to);
         StyleButton(query,"조회 · 분석",125);query.Enabled=true;query.Click+=async(o,e)=>await Query();range.Controls.Add(query);
-        cancel.Text="중단";cancel.Width=65;cancel.Height=35;cancel.Enabled=false;cancel.Click+=(o,e)=>{if(cts!=null)cts.Cancel();if(web.CoreWebView2!=null)web.CoreWebView2.Stop();};range.Controls.Add(cancel);layout.Controls.Add(range,0,2);UpdatePeriod();
+        cancel.Text="중단";cancel.Width=65;cancel.Height=35;cancel.Enabled=false;cancel.Click+=(o,e)=>{if(cts!=null)cts.Cancel();if(web.CoreWebView2!=null)web.CoreWebView2.Stop();};range.Controls.Add(cancel);layout.Controls.Add(range,0,2);
         summary.Text="당진공장 · 비가동명: 고장 · 수리  |  누적 비가동 시간이 긴 순서";summary.Dock=DockStyle.Fill;summary.ForeColor=Color.FromArgb(71,85,105);summary.TextAlign=ContentAlignment.MiddleLeft;layout.Controls.Add(summary,0,3);
         tabs.Dock=DockStyle.Fill;tabs.Controls.Add(resultTab);web.Dock=DockStyle.Fill;erpWindow.Text="ERP 로그인 · 워크센터비가동조회";erpWindow.MinimizeBox=false;erpWindow.Width=1180;erpWindow.Height=800;erpWindow.StartPosition=FormStartPosition.CenterScreen;erpWindow.Controls.Add(web);erpWindow.FormClosing+=(o,e)=>{if(!closingSaved){e.Cancel=true;erpWindow.Hide();if(busy&&cts!=null)cts.Cancel();}};
         grid.Dock=DockStyle.Fill;grid.ReadOnly=true;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.RowHeadersVisible=false;grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;grid.BackgroundColor=Color.White;grid.BorderStyle=BorderStyle.None;grid.SelectionMode=DataGridViewSelectionMode.FullRowSelect;grid.MultiSelect=false;grid.AllowUserToResizeRows=false;grid.RowTemplate.Height=43;grid.EnableHeadersVisualStyles=false;grid.ColumnHeadersDefaultCellStyle.BackColor=Color.FromArgb(29,49,78);grid.ColumnHeadersDefaultCellStyle.ForeColor=Color.White;grid.ColumnHeadersHeight=44;grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.DisableResizing;grid.AlternatingRowsDefaultCellStyle.BackColor=Color.FromArgb(244,247,251);
@@ -134,17 +130,17 @@ class MainForm:Form {
         FormClosing+=async(o,e)=>{if(closingSaved)return;e.Cancel=true;if(isClosing)return;isClosing=true;if(cts!=null)cts.Cancel();for(int i=0;busy&&i<100;i++)await Task.Delay(50);SetBusy(true);try{await SaveSession();}catch(Exception ex){SetStatus("세션 저장 실패 · 다음 실행 시 재로그인이 필요할 수 있습니다: "+ex.Message);}closingSaved=true;foreach(var popup in popupViews)popup.Dispose();erpWindow.Close();web.Dispose();Close();};
 #if QA
         Shown+=async(o,e)=>{if(args.Contains("--qa-conflict-demo")){var old=LocalEditTests.Demo()[0];var latest=LocalEditSession.Copy(old);latest.duration="3";latest.remark="유압 펌프 누유";var local=LocalEditSession.Copy(old);local.duration="0.5";local.remark="센서 미감지";var answer=OriginalChangedForm.Resolve(this,new LocalEditConflict{PreviousOriginal=old,LatestOriginal=latest,Local=local});SetStatus("검증용 원본 변경 선택: "+(answer.HasValue?answer.Value.ToString():"취소"));return;}if(args.Contains("--qa-edit-demo")){originalRows=LocalEditTests.Demo();Publish(originalRows.Select(LocalEditSession.Copy).ToList(),new DateTime(2026,12,11),new DateTime(2026,12,11));SetStatus("화면 검증용 예시 데이터 · ERP 연결 없음");OpenDetails(0);return;}if(args.Contains("--qa-auto"))await Query();};
-        var commands=new System.Windows.Forms.Timer{Interval=400};commands.Tick+=async(o,e)=>{string commandFile=Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"erp-qa-command.txt");if(!File.Exists(commandFile))return;string command=File.ReadAllText(commandFile).Trim();File.Delete(commandFile);if(command=="close"){Close();return;}if(command=="query"&&!busy)await Query();if(command=="month"&&!busy){period.SelectedIndex=1;await Query();}if(command=="snapshot"&&web.CoreWebView2!=null){var data=await Js("return {state:siteState(),menu:Array.from(document.querySelectorAll('a')).filter(e=>e.textContent.includes('워크센터비가동조회')).map(e=>e.outerHTML),frames:Array.from(document.querySelectorAll('iframe')).map(e=>({id:e.id,src:e.getAttribute('src')})),sessionKeys:Object.keys(sessionStorage)};");File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"erp-qa-snapshot.json"),json.Serialize(data),Encoding.UTF8);}};commands.Start();
+        var commands=new System.Windows.Forms.Timer{Interval=400};commands.Tick+=async(o,e)=>{string commandFile=Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"erp-qa-command.txt");if(!File.Exists(commandFile))return;string command=File.ReadAllText(commandFile).Trim();File.Delete(commandFile);if(command=="close"){Close();return;}if(command=="query"&&!busy)await Query();if(command=="snapshot"&&web.CoreWebView2!=null){var data=await Js("return {state:siteState(),menu:Array.from(document.querySelectorAll('a')).filter(e=>e.textContent.includes('워크센터비가동조회')).map(e=>e.outerHTML),frames:Array.from(document.querySelectorAll('iframe')).map(e=>({id:e.id,src:e.getAttribute('src')})),sessionKeys:Object.keys(sessionStorage)};");File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),"erp-qa-snapshot.json"),json.Serialize(data),Encoding.UTF8);}};commands.Start();
 #endif
     }
     void ShowErp(){if(erpWindow.WindowState==FormWindowState.Minimized)erpWindow.WindowState=FormWindowState.Normal;if(!erpWindow.Visible)erpWindow.Show(this);erpWindow.Activate();}
-    void UpdatePeriod(){if(period.SelectedIndex<0)return;month.Enabled=!busy&&period.SelectedIndex==1;var p=ErpPeriods.Select(period.SelectedIndex,ErpPeriods.Today(),month.Value);from.Value=p.Item1;to.Value=p.Item2;rangeText.Text=p.Item1.ToString("yyyy-MM-dd")+" ~ "+p.Item2.ToString("yyyy-MM-dd");}
+
 
     Label Lab(string text,int width) { return new Label{Text=text,Width=width,Height=34,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(3,0,3,0)}; }
     void DateStyle(DateTimePicker p){p.Format=DateTimePickerFormat.Custom;p.CustomFormat="yyyy-MM-dd";p.Width=140;p.Height=34;}
     void StyleButton(Button b,string text,int width){b.Text=text;b.Width=width;b.Height=35;b.FlatStyle=FlatStyle.Flat;b.BackColor=Color.FromArgb(31,99,200);b.ForeColor=Color.White;b.Margin=new Padding(12,0,3,0);}
     void SetStatus(string text){status.Text=text;}
-    void SetBusy(bool value){busy=value;query.Enabled=!value;cancel.Enabled=value;period.Enabled=periodButtons.Enabled=!value;month.Enabled=!value&&period.SelectedIndex==1;progress.Visible=value;progress.Style=ProgressBarStyle.Marquee;export.Enabled=!value&&rankings!=null&&rankings.Count>0;}
+    void SetBusy(bool value){busy=value;query.Enabled=!value;cancel.Enabled=value;from.Enabled=to.Enabled=!value;progress.Visible=value;progress.Style=ProgressBarStyle.Marquee;export.Enabled=!value&&rankings!=null&&rankings.Count>0;}
     async Task Initialize(){
         ShowErp();Directory.CreateDirectory(profile);
         if(web.CoreWebView2==null){environment=await CoreWebView2Environment.CreateAsync(null,profile);await web.EnsureCoreWebView2Async(environment);
@@ -188,7 +184,7 @@ class MainForm:Form {
         if(originalRows!=null){int changed=rows.Count(r=>localEdits.Has(r));if(changed>0)summary.Text+=" · 프로그램 내 수정 "+changed.ToString("N0")+"건 (ERP 미반영)";}
         tabs.SelectedTab=resultTab;export.Enabled=result.Count>0;SetStatus(rows.Count==0?"조회 완료 · 해당 기간 원본 기록이 없습니다.":result.Count==0?"조회 완료 · 조건에 맞는 비가동 기록이 없습니다.":"분석 완료 · 총 "+Analysis.FormatHours(result.Sum(x=>x.Hours)));
     }
-    async Task Query(){if(busy)return;UpdatePeriod();if(from.Value.Date>to.Value.Date){MessageBox.Show("시작일은 종료일보다 늦을 수 없습니다.");return;}SetBusy(true);cts=new CancellationTokenSource();ClearResults();summary.Text="선택 기간 조회 중…";siteAlert=null;
+    async Task Query(){if(busy)return;if(from.Value.Date>to.Value.Date){MessageBox.Show("시작일은 종료일보다 늦을 수 없습니다.");return;}SetBusy(true);cts=new CancellationTokenSource();ClearResults();summary.Text="선택 기간 조회 중…";siteAlert=null;
         web.Enabled=true;
         try{
             if(!ready)await Initialize();ShowErp();
