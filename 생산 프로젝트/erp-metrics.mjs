@@ -144,21 +144,30 @@ function gridSnapshot(host,{rawNumbers = []} = {}) {
 
 async function program(page,def) {
   const existing = page.locator(`iframe[id="${def.id}_iframe"]`);
-  if (await existing.count()) {
+  if (await existing.count() && await page.locator('#TopOpenPageList').getByText(def.name,{exact:true}).isVisible()) {
     const tab = page.locator('#TopOpenPageList li').filter({hasText:def.name}).locator('#btnCloseOpenPage');
     if (await tab.count() !== 1) throw new Error('ERP 열린 화면 탭 확인 필요: '+def.name);
     // The internal screen may be open but hidden behind another ERP tab.
     await page.locator('#TopOpenPageList').getByText(def.name,{exact:true}).click({timeout});
+    if(def.id==='501586') {
+      const frame=page.frameLocator(`iframe[id="${def.id}_iframe"]`);
+      await page.locator('#divOpenPageLoading').waitFor({state:'hidden',timeout});
+      return frame;
+    }
     await tab.click({timeout});
     await existing.waitFor({state:'detached',timeout});
   }
   const known = page.locator('#SectionTileMenuList a').getByText(def.name,{exact:true}).filter({visible:true}).first();
   if (await known.isVisible()) await known.click({timeout});
   else {
-    const input = page.locator('#inputProgramQuery');
-    if (!await input.isVisible()) await page.locator('#btnProgramQueryArea a').click({timeout});
+    let input = page.locator('#inputProgramQuery');
+    if (!await input.isVisible()) {
+      if(!await page.locator('#inputQeuryAreaText').isVisible()) await page.getByRole('button',{name:'프로그램조회',exact:true}).click({timeout});
+      if(await page.locator('#inputQeuryAreaText').isVisible()) input=page.locator('#inputQeuryAreaText');
+    }
     await input.fill(def.search??def.name,{timeout});
-    await input.press('Enter',{timeout});
+    if(await page.locator('#inputQeuryAreaText').isVisible()) await page.locator('#btnProgramQeuryArea').click({timeout});
+    else await input.press('Enter',{timeout});
     const result = ([definitions.componentStock,definitions.supplierStock].includes(def)
       ? page.locator('#pageProgramQueryArea a').filter({hasText:def.name})
       : def===definitions.stock
@@ -171,10 +180,11 @@ async function program(page,def) {
   }
   const frame = page.frameLocator(`iframe[id="${def.id}_iframe"]`);
   await frame.locator(def.factory).waitFor({state:'visible',timeout});
+  await page.locator('#divOpenPageLoading').waitFor({state:'hidden',timeout});
   return frame;
 }
 
-async function inspectReport(page,def,filters,{empty=false,existingRows=false,rawNumbers=[]}={}) {
+export async function inspectReport(page,def,filters,{empty=false,existingRows=false,rawNumbers=[]}={}) {
   const frame = await program(page,def).catch(error=>{
     const target = error.message.match(/waiting for (.+)/)?.[1];
     throw new Error(def.name+' 화면 열기 실패. '+(target ?? error.message.split('\n')[0]),{cause:error});
@@ -199,6 +209,21 @@ async function inspectReport(page,def,filters,{empty=false,existingRows=false,ra
   for (const [selector,value] of textFields) {
     await frame.locator(selector).fill(value,{timeout});
     await frame.locator(selector).press('Tab',{timeout});
+    if(def===definitions.componentStock && selector==='#txtItemNo_txt') {
+      // The code-help blur handler resolves the item asynchronously. A premature
+      // query can be rejected locally before any query request is sent.
+      await page.locator('#divOpenPageLoading').waitFor({state:'hidden',timeout});
+      let stableSince=Date.now();
+      const limit=Date.now()+timeout;
+      while(Date.now()-stableSince<1000) {
+        if(normalize(await frame.locator(selector).inputValue({timeout}))!==value) {
+          stableSince=Date.now();
+          if(Date.now()>limit) throw new Error('ERP 조회 품번 확정 실패: '+value);
+        }
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      await page.locator('#divOpenPageLoading').waitFor({state:'hidden',timeout});
+    }
   }
   for (const selector of filters.blank??[]) {
     if (await frame.locator(selector).inputValue({timeout}) !== '') throw new Error('전체 창고 조건을 확인하세요.');
@@ -212,8 +237,10 @@ async function inspectReport(page,def,filters,{empty=false,existingRows=false,ra
   }
   let responded = false;
   let responseTime = 0;
+  const observedResponses=[];
   const watch = async response=>{
     const request = response.request();
+    if(observedResponses.length<12) observedResponses.push({type:request.resourceType(),status:response.status(),path:new URL(response.url()).pathname});
     if (!response.ok() || !['fetch','xhr'].includes(request.resourceType())) return;
     try {
       const url = new URL(request.frame().url());
@@ -233,7 +260,7 @@ async function inspectReport(page,def,filters,{empty=false,existingRows=false,ra
       const data = await grid.evaluate(gridSnapshot,{rawNumbers},{timeout});
       if (data?.columns.length && (
         (data.rows.length && JSON.stringify(data)!==initial) ||
-        (existingRows && data.rows.length && responded && Date.now()-responseTime>=900) ||
+        (data.rows.length && responded && Date.now()-responseTime>=900) ||
         (empty && !data.rows.length && responded && Date.now()-responseTime>=1200)
       )) {
         for (const [selector,value] of selects) {
@@ -254,7 +281,10 @@ async function inspectReport(page,def,filters,{empty=false,existingRows=false,ra
         }
         return data;
       }
-      if (Date.now()>=limit) throw new Error(def.name+'의 새 조회 결과를 확인할 수 없습니다.');
+      if (Date.now()>=limit) {
+        console.error('ERP query completion',JSON.stringify({report:def.id,responded,columns:data?.columns.map(column=>column.label),rowCount:data?.rows.length,responses:observedResponses}));
+        throw new Error(def.name+'의 새 조회 결과를 확인할 수 없습니다. '+textFields.map(([,value])=>value).join(' / '));
+      }
       await new Promise(resolve=>setTimeout(resolve,250));
     }
   } finally {
@@ -472,7 +502,7 @@ export async function collectComponentStock(page,day,products,{onProduct}={}) {
     const table = await inspectReport(page,definitions.componentStock,{
       selects:[['#cmbQryType_ul','실재고']],dates:[['#datDateTo_dat',day]],
       textFields:[['#txtItemNo_txt',code]],blank:['#txtWHName_txt']
-    },{empty:true});
+    },{empty:true,existingRows:true});
     let parts;
     try { parts = componentStockRows(table); }
     catch (error) { throw new Error(code+' · '+error.message,{cause:error}); }

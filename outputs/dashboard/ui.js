@@ -105,8 +105,14 @@ async function load({background=false} = {}) {
     for (const key of ['production','shipping','planning']) {
       const summary = data.summaries[key];
       const amounts = Object.entries(summary.totals);
-      byId(key).textContent = amounts.length ? amounts.map(([unit,n])=>fmt.format(n)+' '+unit).join(' · ') :
-        summary.latest ? '조회 결과 없음' : summary.attempt?.status === 'error' ? '갱신 실패' : '수집 대기';
+      const value = byId(key);
+      value.classList.toggle('multiple-units',amounts.length>1);
+      if (amounts.length>1) {
+        value.replaceChildren(...amounts.map(([unit,n])=>node('span',fmt.format(n)+' '+unit)));
+      } else {
+        value.textContent = amounts.length ? fmt.format(amounts[0][1])+' '+amounts[0][0] :
+          summary.latest ? '조회 결과 없음' : summary.attempt?.status === 'error' ? '갱신 실패' : '수집 대기';
+      }
       const subtitle = key === 'production' ? 'basis' : key + '-basis';
       const label = {production:'실적 기준일',shipping:'ERP 납품계획수정 · 우신',planning:'계획일 아침 사내재고 + 생산계획 − 납품계획'}[key];
       byId(subtitle).textContent = label + ' ' + (summary.latest?.day ?? '—') +
@@ -116,8 +122,6 @@ async function load({background=false} = {}) {
     }
     const planning = data.metric === 'planning';
     const calculated = planning || data.metric === 'inventory';
-    byId('shortage-filter').hidden = !calculated;
-    const shortageOnly = calculated && byId('shortage-only').checked;
     byId('target-col').hidden = byId('make-col').hidden = !planning;
     byId('stock-shortage-col').hidden = !planning;
     const detailDates = rows.length ? rows.map(row=>row.day).sort() : [data.from,data.to];
@@ -162,12 +166,11 @@ async function load({background=false} = {}) {
     const detailed = [...grouped.values()];
     if (planning) for (const row of detailed) {
       const gap = Number.isFinite(row.openingStock) && Number.isFinite(row.targetDelivery)
-        ? row.targetDelivery-row.openingStock : null;
+        ? row.targetDelivery-row.openingStock-(row.sharedStockAdjustment ?? 0) : null;
       row.stockShortage = gap===null ? null : Math.max(0,gap);
       row.postPlanShortage = gap===null || !Number.isFinite(row.targetProduction)
         ? null : Math.max(0,gap-row.targetProduction);
     }
-    const visible = detailed.filter(row=>!shortageOnly || shortage(row)>0);
     if (stockReport.error) {
       trendObservers.get(byId('trend'))?.disconnect();
       byId('trend').replaceChildren(node('p',stockReport.error,'empty'));
@@ -179,64 +182,93 @@ async function load({background=false} = {}) {
       const dailyStock = stockReport.rows.filter(row=>!centerDays.has(row.day));
       renderStockTrend([...dailyStock,...historicalStock,...centerStock,...(stockReport.targetStock ?? [])],stockReport.from,stockReport.to,choices.get(selected));
     }
-    const sections = new Map();
-    for (const row of visible) {
-      const assigned = row.workCenters ?? [];
-      const label = row.workCenter || (assigned.length>1 ? '공유 품목' : assigned[0] || '워크센터 미분류');
-      if (!sections.has(label)) sections.set(label,[]);
-      sections.get(label).push(row);
+    const filter = byId('shortage-filter');
+    const options = {
+      all: ['전체',detailed],
+      current: [planning ? '현재 부족' : '부족 품목',detailed.filter(row=>shortage(row)>0)]
+    };
+    const buttons = [...filter.querySelectorAll('button')];
+    const previous = filter.dataset.metric===data.metric ? filter.dataset.mode : 'all';
+    filter.dataset.metric = data.metric;
+    filter.hidden = !calculated;
+    for (const button of buttons) {
+      const key = button.dataset.mode;
+      button.textContent = options[key][0]+' '+fmt.format(options[key][1].length)+'건';
+      button.onclick = ()=>{
+        renderProducts(key);
+        byId('detail-scroll').scrollTo(0,0);
+      };
     }
-    const order = label => label==='워크센터 미분류' ? 2 : label==='공유 품목' ? 1 : 0;
-    const sortedSections = [...sections].sort(([a],[b])=>order(a)-order(b) || a.localeCompare(b,'ko'));
-    const columns = planning ? 13 : calculated ? 9 : 6;
-    const rendered = [];
-    for (const [label,section] of sortedSections) {
-      const heading = node('tr','','work-center-group');
-      const title = node('td','');
-      title.colSpan = columns;
-      const summary = node('div','','work-center-group-label');
-      summary.append(node('span',label,'work-center-name'));
-
-      title.append(summary);
-      heading.append(title);
-      rendered.push(heading);
-      const items = section.sort((a,b)=>b.day.localeCompare(a.day) ||
-        (calculated ? Number(shortage(b)>0) - Number(shortage(a)>0) : 0) ||
-        a.code.localeCompare(b.code,'ko'));
-      for (const row of items) {
-        const remaining = planning ? row.postPlanShortage : Number.isFinite(row.quantity) ? Math.max(0,-row.quantity) : null;
-        const tr = node('tr','',calculated && remaining>0 ? 'shortage-row' : undefined);
-        const workCenter = row.workCenter || (row.workCenters?.length ?
-          row.workCenters.join(' · ') + (row.workCenters.length>1 ? ' (공유)' : '') : '미분류');
-        for (const value of [row.day,row.model,row.code]) tr.append(node('td',value ?? '—'));
-        tr.append(node('td',workCenter,'center-cell'),node('td',row.unit));
-        if (calculated) tr.append(
-          node('td',row.openingStock === null ? '미확인' : fmt.format(row.openingStock) + (row.openingSource === '창고별 수불집계' ? ' (수불집계)' : row.openingSource === '창고별 재고조회' ? ' (창고)' : ''),planning ? 'number in-house-stock' : 'number'),
-          node('td',fmt.format(row.production),'number'),node('td',fmt.format(row.delivery),'number')
-        );
-        if (planning) tr.append(
-          node('td',fmt.format(row.targetProduction),'number plan-production'),
-          node('td',fmt.format(row.targetDelivery),'number plan-delivery'));
-        if (data.metric!=='inventory') tr.append(node('td',row.quantity === null ? '계산 대기' : fmt.format(row.quantity),'number'));
-        if (planning) tr.append(node('td',row.stockShortage===null ? '미확인' : fmt.format(row.stockShortage),
-          'number stock-shortage-value'+(row.stockShortage>0 ? ' has-stock-shortage' : '')));
-        if (calculated) tr.append(node('td',remaining===null && planning ? '미확인' :
-          remaining>0 ? '부족 '+fmt.format(remaining) : planning ? '0' : '—','number shortage-value'));
-        rendered.push(tr);
+    renderProducts(previous);
+    function renderProducts(mode) {
+      filter.dataset.mode = mode;
+      for (const button of buttons) button.setAttribute('aria-pressed',String(button.dataset.mode===mode));
+      const visible = options[mode][1];
+      const sections = new Map();
+      for (const row of visible) {
+        const assigned = row.workCenters ?? [];
+        const label = row.workCenter || (assigned.length>1 ? '공유 품목' : assigned[0] || '워크센터 미분류');
+        if (!sections.has(label)) sections.set(label,[]);
+        sections.get(label).push(row);
       }
-      const selectedDay = byId('erp-day').value;
-      const totalDay = items.some(row=>row.day===selectedDay) ? selectedDay : items[0].day;
-      rendered.push(...columnTotalRows(items.filter(row=>row.day===totalDay),data.metric,label,totalDay!==selectedDay));
-    }
-    table.replaceChildren(...rendered);
-    byId('totals-footer').replaceChildren(...columnTotalRows(visible,data.metric));
-    if (!visible.length) {
-      const tr = node('tr','');
-      const td = node('td',shortageOnly ? '선택 조건에 해당하는 부족 품목이 없습니다.' :
-        daily.length ? '조회 결과 없음' : '선택 기간에 수집된 데이터가 없습니다.','empty');
-      td.colSpan = columns;
-      tr.append(td);
-      table.append(tr);
+      const order = label => label==='워크센터 미분류' ? 2 : label==='공유 품목' ? 1 : 0;
+      const sortedSections = [...sections].sort(([a],[b])=>order(a)-order(b) || a.localeCompare(b,'ko'));
+      const columns = planning ? 13 : calculated ? 9 : 6;
+      const rendered = [];
+      for (const [label,section] of sortedSections) {
+        const heading = node('tr','','work-center-group');
+        const title = node('td','');
+        title.colSpan = columns;
+        const summary = node('div','','work-center-group-label');
+        summary.append(node('span',label,'work-center-name'));
+
+        title.append(summary);
+        heading.append(title);
+        rendered.push(heading);
+        const items = section.sort((a,b)=>b.day.localeCompare(a.day) ||
+          (calculated ? Number(shortage(b)>0) - Number(shortage(a)>0) : 0) ||
+          a.code.localeCompare(b.code,'ko'));
+        for (const row of items) {
+          const remaining = planning ? row.postPlanShortage : Number.isFinite(row.quantity) ? Math.max(0,-row.quantity) : null;
+          const tr = node('tr','',calculated && remaining>0 ? 'shortage-row' : undefined);
+          const workCenter = row.workCenter || (row.workCenters?.length ?
+            row.workCenters.join(' · ') + (row.workCenters.length>1 ? ' (공유)' : '') : '미분류');
+          for (const value of [row.day,row.model,row.code]) tr.append(node('td',value ?? '—'));
+          tr.append(node('td',workCenter,'center-cell'),node('td',row.unit));
+          if (calculated) tr.append(
+            node('td',row.openingStock === null ? '미확인' : fmt.format(row.openingStock) + (row.openingSource === '창고별 수불집계' ? ' (수불집계)' : row.openingSource === '창고별 재고조회' ? ' (창고)' : ''),planning ? 'number in-house-stock' : 'number'),
+            node('td',fmt.format(row.production),'number'),node('td',fmt.format(row.delivery),'number')
+          );
+          if (planning && row.sharedStockAdjustment) {
+            const incoming = row.sharedStockAdjustment>0;
+            tr.querySelector('.in-house-stock').append(node('small',
+              (incoming ? '153K30에서 +' : '153K31에 −')+fmt.format(Math.abs(row.sharedStockAdjustment))+' '+row.unit,
+              'component-stock-breakdown'));
+          }
+          if (planning) tr.append(
+            node('td',fmt.format(row.targetProduction),'number plan-production'),
+            node('td',fmt.format(row.targetDelivery),'number plan-delivery'));
+          if (data.metric!=='inventory') tr.append(node('td',row.quantity === null ? '계산 대기' : fmt.format(row.quantity),'number'));
+          if (planning) tr.append(node('td',row.stockShortage===null ? '미확인' : fmt.format(row.stockShortage),
+            'number stock-shortage-value'+(row.stockShortage>0 ? ' has-stock-shortage' : '')));
+          if (calculated) tr.append(node('td',remaining===null && planning ? '미확인' :
+            remaining>0 ? '부족 '+fmt.format(remaining) : planning ? '0' : '—','number shortage-value'));
+          rendered.push(tr);
+        }
+        const selectedDay = byId('erp-day').value;
+        const totalDay = items.some(row=>row.day===selectedDay) ? selectedDay : items[0].day;
+        rendered.push(...columnTotalRows(items.filter(row=>row.day===totalDay),data.metric,label,totalDay!==selectedDay));
+      }
+      table.replaceChildren(...rendered);
+      byId('totals-footer').replaceChildren(...(mode==='all' ? columnTotalRows(visible,data.metric) : []));
+      if (!visible.length) {
+        const tr = node('tr','');
+        const td = node('td',!detailed.length && !daily.length ? '선택 기간에 수집된 데이터가 없습니다.' : mode!=='all' ? '선택 조건에 해당하는 부족 품목이 없습니다.' :
+          '조회 결과 없음','empty');
+        td.colSpan = columns;
+        tr.append(td);
+        table.append(tr);
+      }
     }
   } catch (error) {
     if (generation !== seq) return;
@@ -273,7 +305,7 @@ const quantityNotes = {
   inventory:'기초재고에 생산실적을 더하고 실적일 납품계획을 뺍니다.',
   planning:'사내재고에 당일 생산계획을 더하고 당일 납품계획을 뺍니다.',
   shortage:'계산 결과가 음수인 품목의 부족분만 더합니다. 여유가 있는 다른 품목의 재고와 상쇄하지 않습니다.',
-  stockShortage:'계획일 납품량에서 아침 사내재고를 뺀 양수만 품번별로 더합니다.',
+  stockShortage:'계획일 납품량에서 아침 사내재고와 공유 재고 조정분을 뺀 양수만 품번별로 더합니다.',
   postPlanShortage:'계획일 납품량에서 아침 사내재고와 생산계획을 뺀 양수만 품번별로 더합니다.'
 };
 
@@ -366,6 +398,7 @@ async function loadAttainment(day,params,stockReport,generation) {
       .days.findLast(snapshot=>snapshot.count>0)?.day;
     if (generation!==seq) return;
     if (!actualDay) {
+      byId('center-badges').hidden = true;
       basis.textContent = '실적 미수집';
       byId('defect-value').textContent = '미수집';
       byId('defect-records').replaceChildren(node('p','확인된 직전 실적일이 없습니다.','empty'));
@@ -374,6 +407,7 @@ async function loadAttainment(day,params,stockReport,generation) {
     }
     basis.title = '실적 기준일 ' + actualDay;
     basis.closest('article').querySelector('h2 span').textContent = actualDay===previousCalendarDay(day) ? '전일 생산계획 달성률' : '직전 생산계획 달성률';
+    void loadCenterBadges(actualDay,generation);
     void loadDefects(actualDay,generation);
     void loadProductionGaps(actualDay,params,generation);
     const [plan,production,shipping] = await Promise.all([
@@ -423,9 +457,170 @@ async function loadAttainment(day,params,stockReport,generation) {
     }
   } catch (error) {
     if (generation===seq) {
+      byId('center-badges').hidden = true;
       basis.textContent = '조회 실패';
       section.replaceChildren(node('p',error.message,'empty'));
     }
+  }
+}
+
+async function loadCenterBadges(day,generation) {
+  const section = byId('center-badges');
+  if (section.dataset.day!==day) section.hidden = true;
+  section.dataset.day = day;
+  const query = new URLSearchParams({day});
+  try {
+    const responses = await Promise.all(['/api/production-gaps','/api/defects']
+      .map(path=>teamFetch(path+'?'+query)));
+    if (responses.some(response=>!response.ok)) throw new Error('워크센터 배지 조회 실패');
+    const [production,defects] = await Promise.all(responses.map(response=>response.json()));
+    if (generation!==seq) return;
+    const snapshot = JSON.stringify([day,production.comparisons,production.downtime,defects.rows]);
+    if (section.badgeSnapshot===snapshot && !section.hidden) return;
+    const centers = new Map();
+    function add(records,field) {
+      for (const row of records) {
+        const code = row.workCenter?.split(':')[0].trim();
+        if (!code) continue;
+        if (!centers.has(code)) centers.set(code,{label:row.workCenter,plan:[],defects:[],stops:[]});
+        centers.get(code)[field].push(row);
+      }
+    }
+    add(production.comparisons ?? [],'plan');
+    add(defects.rows,'defects');
+    add(production.downtime,'stops');
+
+    const maxDefects = new Map();
+    let maxStops = 0;
+    for (const center of centers.values()) {
+      center.defectTotals = new Map();
+      for (const row of center.defects) {
+        center.defectTotals.set(row.unit,(center.defectTotals.get(row.unit) ?? 0)+row.quantity);
+      }
+      for (const [unit,total] of center.defectTotals) {
+        maxDefects.set(unit,Math.max(maxDefects.get(unit) ?? 0,total));
+      }
+      center.stopTotal = center.stops.reduce((sum,row)=>sum+(Number.isFinite(row.quantity) ? row.quantity : 0),0);
+      maxStops = Math.max(maxStops,center.stopTotal);
+    }
+
+    const content = node('div','','center-badge-list');
+    const pair=node('div','','brief-pair');
+    const reports=node('div','','brief-reports');
+    content.append(pair,reports);
+    let count=0;
+    function badge(kind,center,title,value,headers,rows,brief) {
+      const details = node('details','','center-badge '+kind);
+      const summary = node('summary','');
+      const icon = node('span','','center-badge-icon');
+      icon.setAttribute('aria-hidden','true');
+      summary.append(icon,node('strong',title,'badge-title'),node('span',center,'badge-center'),
+        node('strong',value,'badge-value'));
+      const table = node('table','','badge-table');
+      table.setAttribute('aria-label',center+' · '+title+' · '+day);
+      const head = table.createTHead().insertRow();
+      for (const label of headers) {
+        const th = node('th',label);
+        th.scope = 'col';
+        head.append(th);
+      }
+      const body = table.createTBody();
+      for (const cells of rows) {
+        const tr = body.insertRow();
+        cells.forEach((value,i)=>{
+          const td = tr.insertCell();
+          td.dataset.label = headers[i];
+          td.textContent = value || '—';
+        });
+      }
+      const wrap=node('div','','brief-grid');
+      wrap.append(table);
+      details.append(summary,wrap);
+      if (brief) {
+        const card=node('button','','brief-card '+kind);
+        card.type='button';
+        details.id='center-report-'+(++count);
+        details.open=false;
+        card.setAttribute('aria-controls',details.id);
+        const sync=()=>{
+          card.setAttribute('aria-expanded',String(details.open));
+          card.title=details.open ? '상세 표 접기' : '상세 표 펼치기';
+        };
+        card.onclick=()=>{details.open=!details.open};
+        details.ontoggle=sync;
+        sync();
+        const info=node('span','','brief-info');
+        const [code,...name]=center.split(':');
+        info.append(node('b',title),node('span',code.trim()+' · '+rows.length+'건'),node('span',name.join(':').trim()));
+        const speech=node('span','','brief-speech');
+        speech.append(...brief);
+        const amount=node('strong','','brief-total');
+        const match=/^([\d,.]+)\s*(\S+)$/.exec(value);
+        if(match) amount.append(match[1],node('small',match[2]));
+        else amount.textContent=value;
+        card.append(icon,info,amount,speech);
+        summary.lastChild.textContent=rows.length+'건';
+        pair.append(card);
+      }
+      return details;
+    }
+    for (const [,{label,plan,defects,stops,defectTotals,stopTotal}] of [...centers].sort(([a],[b])=>a.localeCompare(b,'ko'))) {
+      const group = node('section','','center-badge-group');
+      group.setAttribute('aria-label',label);
+      const totals = new Map();
+      for (const row of plan) {
+        const total = totals.get(row.unit) ?? {planned:0,actual:0};
+        total.planned += row.planned;
+        total.actual += row.actual ?? 0;
+        totals.set(row.unit,total);
+      }
+      if (plan.length && plan.every(row=>row.actual!==null) &&
+          [...totals.values()].every(total=>total.actual>=total.planned)) {
+        const rate=(actual,planned)=>planned>0 ? fmt.format(Math.round(1000*actual/planned)/10)+'%' : '—';
+        const results=[...totals].map(([unit,{planned,actual}])=>[unit,planned,actual]);
+        group.append(badge('badge-achieved',label,'넘버원 · 생산계획 달성',
+          results.map(([unit,planned,actual])=>rate(actual,planned)+(results.length>1?' '+unit:'')).join(' · '),
+          ['제품번호','생산계획','생산실적','달성률'],[
+            ...plan.map(r=>[r.code,fmt.format(r.planned)+' '+r.unit,fmt.format(r.actual)+' '+r.unit,rate(r.actual,r.planned)]),
+            ...results.map(([unit,planned,actual])=>['합계',fmt.format(planned)+' '+unit,fmt.format(actual)+' '+unit,rate(actual,planned)])
+          ]));
+      }
+      const leadingUnits = new Set([...defectTotals].filter(([unit,total])=>total>0 && total===maxDefects.get(unit)).map(([unit])=>unit));
+      if (leadingUnits.size) {
+        const selected=defects.filter(r=>leadingUnits.has(r.unit));
+        const codes=new Set(selected.map(r=>r.code).filter(Boolean));
+        const amount=[...leadingUnits].map(unit=>fmt.format(defectTotals.get(unit))+' '+unit).join(' · ');
+        reports.append(badge('badge-defects',label,'최다 불량',
+          amount,
+          ['제품번호','불량 유형','상세 내용','불량 수량'],
+          selected.map(r=>{
+            const prefix=r.type+' · ';
+            const reason=r.reason?.startsWith(prefix) ? r.reason.slice(prefix.length) : r.reason;
+            return [r.code,r.type,reason || '내용 미기재',fmt.format(r.quantity)+' '+r.unit];
+          }),codes.size===1 && selected.every(r=>r.code)
+            ? ['불량 ',node('b',amount),' 전량이 ',node('b',selected[0].code),'에서 발생했어요.']
+            : ['불량 ',node('b',amount),'이 기록됐어요. 확인된 품번은 ',node('b',codes.size+'개'),'예요.']));
+      }
+      if (stopTotal>0 && stopTotal===maxStops) {
+        const reasons=new Map();
+        for(const r of stops) {
+          const reason=r.name||'구분 미기재';
+          if(Number.isFinite(r.quantity)) reasons.set(reason,(reasons.get(reason)||0)+r.quantity);
+        }
+        const [reason,duration]=[...reasons].sort((a,b)=>b[1]-a[1])[0];
+        reports.append(badge('badge-downtime',label,'최장 비가동',fmt.format(stopTotal)+'분',
+          ['시간대','비가동 구분','상세 내용','비가동 시간'],
+          [...stops].sort((a,b)=>(a.start||'').localeCompare(b.start||'')).map(r=>[[r.start,r.end].filter(Boolean).join(' ~ '),r.name,r.memo,
+            Number.isFinite(r.quantity) ? fmt.format(r.quantity)+'분' : '시간 미확인']),
+          [reason+' ',node('b',fmt.format(duration)+'분'),' · 확인된 비가동 시간의 ',node('b',Math.round(duration/stopTotal*100)+'%'),'를 차지했어요.']));
+      }
+      if (group.childElementCount) content.append(group);
+    }
+    section.replaceChildren(node('h3','워크센터 배지 · 직전 실적일 '+day),content);
+    section.badgeSnapshot = snapshot;
+    section.hidden = !pair.childElementCount && content.childElementCount===2;
+  } catch {
+    if (generation===seq) section.hidden = true;
   }
 }
 
@@ -639,7 +834,7 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
     const plotDays = values.filter(value=>value.known || value.goal?.known).map(value=>value.day);
     const canvas = node('canvas','','stock-plot');
     canvas.setAttribute('role','img');
-    canvas.setAttribute('aria-label',range+' 일별 '+metric+(comparison ? ' 및 '+comparison.label : '')+' '+unit+' 점선 그래프');
+    canvas.setAttribute('aria-label',range+' 일별 '+metric+(comparison ? ' 및 '+comparison.label : '')+' '+unit+(comparison ? ' 재고 비교 그래프' : ' 점선 그래프'));
     chart.append(node('p',unit,'unit'),canvas);
     plots.push({canvas,known,goals,plotDays,unit});
     const amounts = node('ul','','stock-points');
@@ -659,7 +854,7 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
     for (const {canvas,known,goals,plotDays,unit} of plots) {
       const width = canvas.clientWidth;
       if (!width) continue;
-      const labelFont = '800 14px system-ui';
+      const labelFont = comparison ? '650 15px system-ui' : '800 14px system-ui';
       const axisFont = '700 13px system-ui';
       const ctx = canvas.getContext('2d');
       ctx.font = labelFont;
@@ -669,9 +864,20 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
       ctx.font=axisFont;
       const dateWidth = ctx.measureText(dateText(to)).width;
       const edgePadding = Math.ceil(Math.max(labelWidth,dateWidth)/2)+6;
-      const min = Math.min(0,...points.map(({sum})=>sum));
-      const max = Math.max(1,...points.map(({sum})=>sum));
-      const axisValues = [min,(min+max)/2,max];
+      const sums = points.map(p=>p.sum);
+      let min = Math.min(0,...sums), max = Math.max(1,...sums);
+      let axisValues = [min,(min+max)/2,max];
+      if (comparison && sums.length) {
+        const low = Math.min(...sums), high = Math.max(...sums);
+        const range = Math.max(high-low,Math.abs(high)*0.15,1);
+        const base = 10**Math.floor(Math.log10(range/3));
+        const step = Math.max(1,[1,2,2.5,5,10].find(n=>n*base>=range/3)*base);
+        min = Math.floor(low/step)*step;
+        max = Math.ceil(high/step)*step;
+        if (max===min) max+=step;
+        if (min>0 && low-min<step/2) min=Math.max(0,min-step/2);
+        axisValues = Array.from({length:Math.floor((max-min)/step)+1},(_,i)=>max-i*step);
+      }
       const axisWidth = Math.ceil(Math.max(...axisValues.map(value=>ctx.measureText(numberFormat.format(value)).width)));
       const axisGap = Math.ceil(labelWidth/2)+8;
       const left = Math.max(64,axisWidth+axisGap+4,edgePadding);
@@ -685,7 +891,7 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
       const top = 28+labelPadding;
       const comparisonPadding = comparison ? 22 : 0;
       const datePadding = 34+(dateLanes-1)*17+comparisonPadding;
-      const height = 155+labelPadding+datePadding;
+      const height = (comparison ? 175 : 155)+labelPadding+datePadding;
       canvas.style.height = height+'px';
       const ratio = window.devicePixelRatio || 1;
       const style = getComputedStyle(canvas);
@@ -732,7 +938,7 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
         const day = calendar ? calendarDays[index] : plotDays[index];
         const column = x(index);
         ctx.strokeStyle=gridColor;
-        ctx.beginPath();ctx.moveTo(column,top);ctx.lineTo(column,bottom+5+comparisonPadding+lane*17);ctx.stroke();
+        if (!comparison) {ctx.beginPath();ctx.moveTo(column,top);ctx.lineTo(column,bottom+5+comparisonPadding+lane*17);ctx.stroke();}
         ctx.fillStyle=axisColor;ctx.textAlign='center';
         ctx.fillText(dateText(day),column,bottom+18+comparisonPadding+lane*17);
       };
@@ -744,23 +950,44 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
           drawDate(divisions);
         }
       }
-      const drawLine = (series,color,axisIndex,dash) => {
-      ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=2;
-      ctx.setLineDash(dash);
-      ctx.beginPath();
-      series.forEach(({day,sum},index)=>{
-        if (index && (!axisIndex || axisIndex.get(day)-axisIndex.get(series[index-1].day)===1)) ctx.lineTo(pointX(day),y(sum));
-        else ctx.moveTo(pointX(day),y(sum));
-      });
-      ctx.stroke();
-      ctx.setLineDash([]);
-      series.forEach(({day,sum})=>{
-        ctx.beginPath();ctx.arc(pointX(day),y(sum),4,0,2*Math.PI);ctx.fill();
-      });
-      };
-      const goalColor = plotColor('--plot-goal','#ffd166');
-      drawLine(known,lineColor,calendar ? calendarIndex : null,[6,4]);
-      drawLine(goals,goalColor,plotIndex,[2,4]);
+      function drawLine(series,color,axisIndex,dash,target=false) {
+        if (!series.length) return;
+        ctx.save();
+        ctx.strokeStyle=color;
+        ctx.lineWidth=comparison && !target ? 3.5 : 2;
+        ctx.lineJoin='round';
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        series.forEach(({day,sum},index)=>{
+          if (index && (!axisIndex || axisIndex.get(day)-axisIndex.get(series[index-1].day)===1)) ctx.lineTo(pointX(day),y(sum));
+          else ctx.moveTo(pointX(day),y(sum));
+        });
+        ctx.stroke();
+        if(comparison && !target) {
+          ctx.lineTo(pointX(series.at(-1).day),bottom);
+          ctx.lineTo(pointX(series[0].day),bottom);
+          const fade=ctx.createLinearGradient(0,top,0,bottom);
+          fade.addColorStop(0,'rgba(0,109,105,.2)');
+          fade.addColorStop(1,'rgba(0,109,105,.01)');
+          ctx.fillStyle=fade;
+          ctx.fill();
+        }
+        ctx.setLineDash([]);
+        ctx.lineWidth=2;
+        ctx.fillStyle=target ? '#fff' : color;
+        ctx.strokeStyle=target ? color : '#fff';
+        for(const {day,sum} of series) {
+          ctx.beginPath();
+          if(target) ctx.rect(pointX(day)-4.5,y(sum)-4.5,9,9);
+          else ctx.arc(pointX(day),y(sum),comparison ? 6 : 4,0,2*Math.PI);
+          ctx.fill();
+          if(comparison) ctx.stroke();
+        }
+        ctx.restore();
+      }
+      const goalColor = plotColor('--plot-goal','#556a82');
+      drawLine(known,lineColor,calendar ? calendarIndex : null,comparison ? [] : [6,4]);
+      drawLine(goals,goalColor,plotIndex,[8,6],true);
       ctx.font=labelFont;
       ctx.textAlign='center';
       const showQuantity = day=>{
@@ -769,10 +996,12 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
       };
       const drawQuantity = ({day,sum},textY,color)=>{
         const label = numberFormat.format(sum);
-        const half = ctx.measureText(label).width/2+3;
         const center = pointX(day);
-        ctx.fillStyle=labelBackground;
-        ctx.fillRect(center-half,textY-8,half*2,16);
+        if (!comparison) {
+          const half = ctx.measureText(label).width/2+3;
+          ctx.fillStyle=labelBackground;
+          ctx.fillRect(center-half,textY-8,half*2,16);
+        }
         ctx.fillStyle=color;
         ctx.fillText(label,center,textY);
       };
@@ -1102,6 +1331,30 @@ function renderStockTargets() {
   output.append(table);
 }
 
+const mascotIntro = byId('wooshin-intro');
+const mascotChecking = mascotIntro.querySelector('.wooshin-checking');
+const firstWalker = mascotIntro.querySelector('.wooshin-walker');
+const firstSprite = firstWalker.querySelector('.wooshin-walk-sprite');
+
+mascotIntro.addEventListener('animationend',event=>{
+  if (!mascotIntro.classList.contains('is-refreshing')) return;
+  if (event.target===firstWalker && event.animationName==='wooshin-meet') {
+    mascotIntro.classList.add('is-spinning');
+  } else if (event.target===firstSprite && event.animationName==='wooshin-spin') {
+    mascotIntro.classList.remove('is-spinning');
+  }
+});
+
+function showMascotRefresh(running) {
+  mascotIntro.classList.remove('is-spinning');
+  mascotIntro.classList.add('is-settled');
+  // Reset the opening scene before replaying it for this refresh.
+  if (running) void mascotIntro.offsetWidth;
+  mascotIntro.classList.toggle('is-settled',!running);
+  mascotIntro.classList.toggle('is-refreshing',running);
+  mascotChecking.hidden = !running;
+}
+
 async function action(kind) {
   if (activeAction) return;
   const dateControl = byId('erp-day');
@@ -1109,10 +1362,13 @@ async function action(kind) {
   const day = dateControl.value;
   activeAction = kind;
   const refresh = byId('refresh');
+  const originalTitle = document.title;
   const progress = byId('refresh-progress');
   dateControl.disabled = refresh.disabled = byId('login').disabled = true;
   byId('shared-update').disabled = true;
   if (kind === 'refresh') {
+    document.title = '갱신 중 · ' + originalTitle;
+    showMascotRefresh(true);
     refresh.textContent = '갱신 중…';
     progress.hidden = false;
     byId('status').textContent = '갱신 중';
@@ -1131,6 +1387,7 @@ async function action(kind) {
     actionMessage = '요청이 중단됐습니다. 로컬 프로그램 상태를 확인하세요.';
   } finally {
     activeAction = null;
+    if (kind==='refresh') {document.title=originalTitle;showMascotRefresh(false);}
     progress.hidden = true;
     refresh.textContent = '지금 갱신';
     dateControl.disabled = refresh.disabled = byId('login').disabled = false;
@@ -1345,7 +1602,7 @@ function renderComponentStock() {
   const wrap = node('div','','table-wrap component-stock-table');
   const table = node('table','');
   const head = table.createTHead().insertRow();
-  for (const label of ['외주품번','외주품명','단위','생산계획 상세','필요수량',
+  for (const label of ['외주품번','외주품명','단위','제품품번·생산계획','필요수량',
     '협력사별 현재고','생산라인 재고','원자재창고 재고','합계재고','부족수량']) {
     const cell = node('th',label);
     cell.scope = 'col';
@@ -1369,7 +1626,16 @@ function renderComponentStock() {
       for (const value of [row.code,row.name,row.unit]) tr.insertCell().textContent = value;
       const products = tr.insertCell();
       const details = node('details','','component-product-details');
-      details.append(node('summary','제품 '+fmt.format(matchedProducts.length)+'개'));
+      const codes = [...new Set(matchedProducts.map(product=>product.code))];
+      const summary = node('summary','제품 '+fmt.format(codes.length)+'개');
+      if (row.shortage>0) {
+        const linked = node('div','','component-shortage-products');
+        linked.setAttribute('aria-label','부족 외주품 사용 제품품번');
+        for (const code of codes) linked.append(node('strong',code));
+        products.append(linked);
+        summary.textContent = '생산계획 상세';
+      }
+      details.append(summary);
       for (const product of matchedProducts) {
         const centers = label==='공용 외주품' ? product.centers : [];
         details.append(node('div',[product.code,...centers,componentQuantity(product.planned)+' '+product.unit,
@@ -1388,7 +1654,7 @@ function renderComponentStock() {
         }
       }
       supplierCell.append(node('small',suppliers.length ?
-        (row.supplierMatch ? '기존 합계와 창고별 수량 일치' : '합계 대조 미확인 · 추가 합산 보류') :
+        (row.supplierMatch ? '기존 합계와 창고별 수량 일치' : row.verifiedStock ? '생산라인·원자재창고 수량으로 부족 여부 확인' : '합계 대조 미확인 · 추가 합산 보류') :
         (supplierSavedAt ? '일치하는 조회 내역 없음' : '미확인')));
       const supplierTotal = suppliers.length===1 ? suppliers[0].quantity : null;
       if (Number.isFinite(supplierTotal) && Number.isFinite(row.total) && Math.abs(row.total-supplierTotal)>=0.005) {
@@ -1398,8 +1664,12 @@ function renderComponentStock() {
       }
       const matchingSupplier = row.supplierMatch && suppliers.length===1 ? suppliers[0] : null;
       const raw = row.raw ?? matchingSupplier?.raw;
-      for (const value of [row.line,raw]) tr.append(node('td',componentQuantity(value),'number'));
+      for (const value of [row.line ?? row.verifiedStock?.line,raw]) tr.append(node('td',componentQuantity(value),'number'));
       const total = node('td',componentQuantity(row.total),'number');
+      if (row.verifiedStock) {
+        total.append(node('small','생산라인 + 원자재 확인분 '+componentQuantity(row.verifiedStock.quantity)+' '+row.unit,
+          'component-stock-breakdown'));
+      }
       const warehouses = new Map((matchingSupplier?.otherWarehouses ?? []).map(warehouse=>[warehouse.name,warehouse.quantity]));
       for (const warehouse of row.otherWarehouses ?? []) warehouses.set(warehouse.name,warehouse.quantity);
       if (warehouses.size && Number.isFinite(row.total) && Number.isFinite(row.line)) {
@@ -1472,7 +1742,6 @@ for (const button of document.querySelectorAll('[data-summary]')) {
 }
 byId('metric').addEventListener('change',() => void load());
 byId('center').addEventListener('change',() => void load());
-byId('shortage-only').addEventListener('change',() => void load());
 byId('erp-day').addEventListener('change',event => {
   renderDayContext(event.target.value);
   if (!event.target.value) return;
@@ -1512,6 +1781,12 @@ sharedUpdate.addEventListener('click',async ()=>{
   }
 });
 const detailScroll = byId('detail-scroll');
+// Align the outline with the content box, excluding scrollbars and the spacing beside them.
+new ResizeObserver(([{contentRect}])=>{
+  const frame = detailScroll.parentElement;
+  frame.style.setProperty('--table-right',(detailScroll.offsetWidth-contentRect.width)+'px');
+  frame.style.setProperty('--table-bottom',(detailScroll.offsetHeight-detailScroll.clientHeight)+'px');
+}).observe(detailScroll);
 let drag;
 detailScroll.addEventListener('pointerdown',event => {
   if (event.pointerType !== 'mouse' || event.button !== 0 || event.target.closest('button') || !event.target.closest('tbody td,tfoot td')) return;
@@ -1826,7 +2101,7 @@ monthlyMonth.addEventListener('change',()=>{
 });
 monthlyCenter.addEventListener('change',loadMonthlyAnalysis);
 
-document.title = "하나로 모은 정보, 한눈에 보는 우신 · " + teamLabel(activeTeam);
+document.title = "하나로 모은 정보, 한눈에 보는 현장 · " + teamLabel(activeTeam);
 byId('dashboard-team').textContent = activeTeam.factory+' · 생산'+activeTeam.number+'반';
 byId('team-defect-title').querySelector('.soft-mint-heading').textContent = activeTeam.department+' 불량';
 byId('defect-heading').textContent = activeTeam.department+' 불량 내역';
@@ -1900,3 +2175,330 @@ void load();
 setInterval(() => {
   if (!activeAction && !byId('attainment-dialog').open) void load({background:true});
 },30000);
+
+// 보전 프로젝트/wooshin-downtime/Causes.cs — saved records, minutes, browser-only edits.
+{
+  const parts = [
+    ["레이저","레이저","레이져","laser"],
+    ["클램프 실린더","클램프실린더","클램핑실린더"],
+    ["리프트 실린더","리프트실린더","리프팅실린더"],
+    ["슬라이드 실린더","슬라이드실린더"],
+    ["유압 실린더","유압실린더","유압씨린더"],
+    ["에어 실린더","에어실린더","공압실린더","에어씨린더"],
+    ["실린더","실린더","씨린더","시린더","cylinder"],
+    ["유압 호스","유압호스","오일호스"],
+    ["에어 호스","에어호스","공압호스","에어튜브"],
+    ["냉각수 호스","냉각수호스","냉각호스"],
+    ["호스","호스","hose"],
+    ["유압 펌프","유압펌프","오일펌프"],
+    ["냉각수 펌프","냉각수펌프","냉각펌프"],
+    ["펌프","펌프","pump"],
+    ["서보 모터","서보모터","서보모타","servomotor"],
+    ["모터","모터","모타","motor"],
+    ["근접 센서","근접센서","근접센사"],
+    ["위치 센서","위치센서","위치센사"],
+    ["압력 센서","압력센서","압력센사"],
+    ["광전 센서","광전센서","포토센서","포토센사"],
+    ["센서","센서","센사","쎈서","쎈사","sensor"],
+    ["리미트 스위치","리미트스위치","리미트스윗치","리미트스위취"],
+    ["스위치","스위치","스윗치"],
+    ["솔레노이드 밸브","솔레노이드밸브","솔밸브","솔레노이드벨브"],
+    ["밸브","밸브","벨브","valve"],
+    ["베어링","베어링","베아링","bearing"],
+    ["체인","체인","체인벨트","chain"],
+    ["타이밍 벨트","타이밍벨트"],
+    ["벨트","벨트","belt"],
+    ["감속기","감속기"],
+    ["기어","기어","gear"],
+    ["인버터","인버터","인버타","inverter"],
+    ["전선","전선"],
+    ["케이블","케이블","cable"],
+    ["용접 토치","용접토치","웰딩토치"],
+    ["용접 팁","용접팁","웰딩팁"],
+    ["토치","토치","torch"],
+    ["팁","팁"],
+    ["로봇","로봇","로보트","로보트","robot"],
+    ["클램프","클램프","클램핑"],
+    ["척","척","chuck"],
+    ["컨베이어","컨베이어","콘베어","컨베어","콘베이어","conveyor"],
+    ["금형","금형"],
+    ["볼트","볼트","bolt"],
+    ["너트","너트","nut"],
+    ["스프링","스프링","spring"],
+    ["필터","필터","휠터","filter"],
+    ["씰","씰","실링","오일씰","오일실"],
+    ["엔코더","엔코더","엔코다","encoder"],
+    ["냉각기","냉각기","칠러","chiller"],
+    ["컴프레서","컴프레서","콤프레서","콤프레샤","콤프레셔"]
+  ];
+  function terms(dictionary,text) {
+    const found = dictionary.map(([name,...aliases])=>({name,aliases,hits:aliases.filter(a=>text.includes(a))}))
+      .filter(t=>t.hits.length);
+    return found.filter(t=>!found.some(u=>u!==t && t.hits.every(hit=>u.hits.some(h=>h.length>hit.length && h.includes(hit)))));
+  }
+  function causeLabel(memo) {
+    const text=(memo??'').normalize('NFKC').toLowerCase().replace(/\s+/g,'');
+    if(!text) return {key:'missing',name:'내용 미입력',excluded:true};
+    const names=terms(parts,text).map(({name})=>name.match(/(실린더|호스|펌프|모터|센서|스위치|밸브|벨트|토치|팁)$/)?.[1]??name);
+    const families=[...new Set(names)].sort();
+    if(!families.length) return {key:'other',name:'기타 문제',excluded:true};
+    return {key:families.join('|'),name:families.join('·')+(families.length>1?' 복합 문제':' 문제'),excluded:false};
+  }
+  const order=(a,b)=>b.minutes-a.minutes || b.count-a.count || (a.name<b.name?-1:a.name>b.name?1:0);
+  const el=id=>byId('maintenance-'+id);
+  const minutes=n=>fmt.format(n)+'분';
+  const edits=new Map();
+  let records=[],ranking=[],period='',scope='',coverage='',selected,editing,request=0;
+  const byCount=(a,b)=>b.count-a.count || order(a,b);
+  const causeOrder=(a,b)=>Number(a.excluded)-Number(b.excluded) || byCount(a,b);
+  let overall=false, page=0, causes=[];
+  function showRanking() {
+    el('centers').setAttribute('aria-pressed',String(!overall));
+    el('overall').setAttribute('aria-pressed',String(overall));
+    const showChart=overall && ranking.length>0;
+    el('ranking').hidden=showChart;
+    el('analysis').hidden=!showChart;
+    if(!showChart) return;
+    grid('list',['순위','비가동 원인','횟수','누적 시간','상세'],causes.map((c,i)=>[
+      c.excluded?'—':String(i+1),c.name,c.count+'회',minutes(c.minutes),actionButton('워크센터별 보기',()=>openCause(c))
+    ]),[2,3]);
+    renderChart();
+  }
+  el('centers').onclick=()=>{overall=false;showRanking()};
+  el('overall').onclick=()=>{overall=true;showRanking()};
+
+  function openCause(c) {
+    const groups=ranking.map(g=>{
+      const rows=g.rows.filter(r=>r.causeKey===c.key);
+      return {name:g.name,rows,count:rows.length,minutes:rows.reduce((sum,r)=>sum+r.quantity,0)};
+    }).filter(g=>g.count).sort(byCount);
+    el('breakdown-title').textContent=c.name+' · '+c.count+'회 · '+minutes(c.minutes);
+    function showRecords(group) {
+      grid('by-record',['일자 · 시작','생산반','워크센터','비가동 내용','시간','상세'],group.rows.map(r=>[
+        r.day+' '+(r.start??''),r.department,r.workCenter,r.memo||'내용 미입력',minutes(r.quantity),
+        actionButton('기록 확인',()=>openCenter(group.name,[r]))
+      ]),[4]);
+      el('by-record').prepend(node('h3',group.name+' · 발생 기록'));
+    }
+    grid('by-center',['순위','워크센터','발생 횟수','누적 시간','상세'],groups.map((g,i)=>[
+      String(i+1),g.name,g.count+'회',minutes(g.minutes),actionButton('기록 보기',()=>showRecords(g))
+    ]),[2,3]);
+    showRecords(groups[0]);
+    el('breakdown').showModal();
+  }
+  function renderChart() {
+    const eligible=causes.filter(c=>!c.excluded);
+    const chart=el('chart');
+    chart.replaceChildren(node('h3','원인별 점유율 · 발생 횟수 기준'));
+    const pages=[];
+    for(let i=0;i<eligible.length;) {
+      const end=eligible.length-i>13?i+10:eligible.length;
+      pages.push({start:i,items:eligible.slice(i,end)});
+      i=end;
+    }
+    const excluded=records.length-eligible.reduce((sum,c)=>sum+c.count,0);
+    if(!pages.length) {
+      chart.append(node('p','분류 가능한 부품 키워드가 없습니다. 기타 문제와 내용 미입력은 표에서 확인하세요.','empty'));
+      return;
+    }
+    page=Math.min(page,pages.length-1);
+    const {items,start}=pages[page];
+    const total=items.reduce((sum,c)=>sum+c.count,0);
+    if(pages.length>1) {
+      const controls=node('div','','cause-switch');
+      pages.forEach((p,i)=>{
+        const button=actionButton((p.start+1)+'~'+(p.start+p.items.length)+'위',()=>{
+          page=i;renderChart();chart.querySelector('[aria-pressed=true]').focus({preventScroll:true});
+        });
+        button.setAttribute('aria-pressed',String(page===i));
+        controls.append(button);
+      });
+      chart.append(controls);
+    }
+    const plot=node('div','','cause-plot'),legend=node('div','','cause-legend');
+    const canvas=node('canvas','');
+    canvas.width=560;canvas.height=490;
+    canvas.setAttribute('aria-hidden','true');
+    const ctx=canvas.getContext('2d');
+    ctx.scale(2,2);
+    const colors=['#106b71','#de8440','#537cca','#a34e70','#55a894','#7662ae','#c05e45','#467b9d','#948038','#4897aa','#955381','#629446','#595c8a'];
+    for(let depth=10;depth>=0;depth--) {
+      let angle=-Math.PI/2;
+      items.forEach((c,i)=>{
+        const end=angle+2*Math.PI*c.count/total;
+        ctx.beginPath();
+        ctx.ellipse(140,115+depth,131,104,0,angle,end);
+        ctx.ellipse(140,115+depth,78,62,0,end,angle,true);
+        ctx.closePath();
+        ctx.fillStyle=colors[i];ctx.fill();
+        if(depth){ctx.fillStyle='#00273544';ctx.fill()}
+        else if(items.length>1){ctx.strokeStyle='white';ctx.lineWidth=1.6;ctx.stroke()}
+        angle=end;
+      });
+    }
+    ctx.textAlign='center';ctx.fillStyle='#57717b';ctx.font='14px sans-serif';
+    ctx.fillText(pages.length>1?'선택 구간':'분류된 기록',140,109);
+    ctx.fillStyle='#133e48';ctx.font='bold 26px sans-serif';ctx.fillText(fmt.format(total)+'회',140,140);
+    items.forEach((c,i)=>{
+      const button=actionButton('',()=>openCause(c));
+      const dot=node('canvas','');dot.width=dot.height=12;
+      const pen=dot.getContext('2d');pen.fillStyle=colors[i];pen.fillRect(0,0,12,12);
+      button.append(dot,node('span',(start+i+1)+'. '+c.name),node('span',c.count+'회'),node('strong',(100*c.count/total).toFixed(1)+'%'));
+      legend.append(button);
+    });
+    plot.append(canvas,legend);
+    chart.append(plot,node('p','표시 구간 '+total+'회를 100%로 계산합니다. 기타 문제·내용 미입력 '+excluded+'건은 순위와 그래프에서 제외합니다.','cause-note'));
+  }
+  function summarize() {
+    const centers=new Map();
+    for(const original of records) {
+      const row={...original,...edits.get(original.id)};
+      const name=row.workCenter;
+      if(!centers.has(name)) centers.set(name,{name,count:0,minutes:0,causes:new Map(),rows:[]});
+      const group=centers.get(name),label=causeLabel(row.memo);
+      if(!group.causes.has(label.key)) group.causes.set(label.key,{...label,count:0,minutes:0});
+      const cause=group.causes.get(label.key);
+      cause.count++; cause.minutes+=row.quantity;
+      group.count++; group.minutes+=row.quantity;
+      group.rows.push({...row,cause:label.name,causeKey:label.key,original});
+    }
+    ranking=[...centers.values()].sort(order);
+    const combined=new Map();
+    for(const group of ranking) {
+      group.causes=[...group.causes.values()].sort(order);
+      group.main=group.causes.find(c=>!c.excluded)?.name??'대표 원인 확인 불가';
+      group.causes.sort(causeOrder);
+      for(const c of group.causes) {
+        const sum=combined.get(c.key);
+        if(sum){sum.count+=c.count;sum.minutes+=c.minutes}
+        else combined.set(c.key,{...c});
+      }
+    }
+    causes=[...combined.values()].sort(causeOrder);
+  }
+  function grid(id,headers,rows,numeric) {
+    const table=node('table',''),wrap=node('div','','maintenance-grid');
+    const head=table.createTHead().insertRow(),body=table.createTBody();
+    headers.forEach((label,i)=>head.append(node('th',label,numeric.includes(i)?'number':'')));
+    for(const values of rows) {
+      const tr=body.insertRow();
+      values.forEach((value,i)=>{
+        const cell=tr.insertCell();
+        if(numeric.includes(i)) cell.className='number';
+        cell.append(value);
+      });
+    }
+    wrap.append(table);
+    el(id).replaceChildren(wrap);
+  }
+  function actionButton(label,fn) {
+    const button=node('button',label);
+    button.type='button';
+    button.addEventListener('click',fn);
+    return button;
+  }
+  function render() {
+    summarize();
+    showRanking();
+    const edited=records.filter(r=>edits.has(r.id)).length;
+    const total=ranking.reduce((s,g)=>s+g.minutes,0);
+    el('status').textContent=[scope,period,coverage,'고장·수리 '+records.length+'건',minutes(total),
+      edited?'분석용 수정 '+edited+'건':''].filter(Boolean).join('  ·  ');
+    el('csv').disabled=!ranking.length;
+    if(!ranking.length) {
+      el('ranking').replaceChildren(node('p','저장된 자료에서 분석할 고장·수리 기록을 찾지 못했습니다.','empty'));
+      return;
+    }
+    grid('ranking',['순위','워크센터','누적 비가동시간','횟수','대표 원인','상세'],ranking.map((g,i)=>[
+      String(i+1),g.name,minutes(g.minutes),g.count+'회',g.main,actionButton('비가동 확인',()=>openCenter(g.name))
+    ]),[2,3]);
+  }
+  function openCenter(name,subset) {
+    selected=name;
+    el('edit').hidden=true;
+    const g=ranking.find(group=>group.name===name);
+    el('heading').textContent=name+(subset?' · 선택 기록':' · '+minutes(g.minutes)+' · '+g.count+'회');
+    el('causes').hidden=!!subset;
+    grid('causes',['원인별 요약','횟수','누적 시간'],g.causes.map(c=>[c.name,c.count+'회',minutes(c.minutes)]),[1,2]);
+    grid('records',['일자 · 시작','비가동명','비가동 내용','시간','분류 원인','분석용'],(subset??g.rows).map(r=>[
+      r.day+' '+(r.start??'')+' · '+r.department,r.name,(edits.has(r.id)?'[수정] ':'')+(r.memo||'—'),minutes(r.quantity),r.cause,
+      actionButton('수정',()=>{
+        editing=r.original;
+        el('original').textContent='저장 원본 · '+(editing.memo||'내용 미입력')+' · '+minutes(editing.quantity);
+        el('memo').value=r.memo??'';
+        el('hours').value=r.quantity/60;
+        el('edit').hidden=false;
+        el('memo').focus();
+      })
+    ]),[3]);
+    if(!el('dialog').open) el('dialog').showModal();
+  }
+  el('edit').onsubmit=e=>{
+    e.preventDefault();
+    const quantity=el('hours').valueAsNumber*60;
+    if(!Number.isFinite(quantity)||quantity<0) return;
+    edits.set(editing.id,{memo:el('memo').value,quantity});
+    el('breakdown').close();render();openCenter(selected);
+  };
+  el('reset').onclick=()=>{edits.delete(editing.id);el('breakdown').close();render();openCenter(selected)};
+  el('cancel').onclick=()=>{el('edit').hidden=true};
+  el('csv').onclick=()=>{
+    const lines=[['생산반','순위','워크센터','누적 시간(분)','횟수','대표 원인','일자','시작','종료','비가동명','내용','시간(분)','분류','분석용 수정']];
+    ranking.forEach((g,i)=>g.rows.forEach(r=>lines.push([r.department,i+1,g.name,g.minutes,g.count,g.main,
+      r.day,r.start,r.end,r.name,r.memo,r.quantity,r.cause,edits.has(r.id)?'수정':'원본'])));
+    const quote=v=>'"'+String(v??'').replace(/^\s*[=+@-]/,"'$&").replaceAll('"','""')+'"';
+    const link=node('a','');
+    link.href=URL.createObjectURL(new Blob(['\ufeff',lines.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    link.download=scope+'-비가동원인-'+period+'.csv';
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+  };
+  async function analyze() {
+    const from=el('from').value,to=el('to').value,token=++request;
+    page=0;ranking=[];causes=[];showRanking();
+    el('ranking').replaceChildren();
+    el('csv').disabled=true;
+    if(!from||!to||from>to){el('status').textContent='시작일과 종료일을 확인하세요.';return}
+    el('status').textContent='저장된 비가동 기록 확인 중…';
+    try {
+      const factory=el('scope').value==='factory';
+      const selectedTeams=factory ? teams.filter(t=>t.factory===activeTeam.factory) : [activeTeam];
+      const snapshots=await Promise.all(selectedTeams.map(async team=>{
+        const response=await fetch('/api/productivity?'+new URLSearchParams({from,to,team:team.id}));
+        if(!response.ok) throw Error();
+        const {downtimeRows}=await response.json();
+        return {team,downtimeRows};
+      }));
+      if(token!==request) return;
+      const count=1+(Date.parse(to)-Date.parse(from))/86400000;
+      const unique=new Map(),availability=[];
+      for(const {team,downtimeRows} of snapshots) {
+        const days=new Set(downtimeRows.map(r=>r.day));
+        availability.push((factory?team.number+'반 ':'')+(days.size ? days.size+'/'+count+'일' : '자료 없음'));
+        // Keep repeated records within a team, counting identical shared-center copies once.
+        const occurrences=new Map();
+        for(const r of downtimeRows) {
+          if(r.coverage || !/고장|수리/.test(r.name)) continue;
+          if(!r.workCenter || !Number.isFinite(r.quantity)||r.quantity<0||r.unit!=='분') throw Error();
+          const key=JSON.stringify([r.day,r.workCenter,r.start,r.end,r.name,r.memo,r.quantity]);
+          const n=(occurrences.get(key)??0)+1;
+          occurrences.set(key,n);
+          const id=key+'#'+n;
+          if(!unique.has(id)) unique.set(id,{...r,id,department:team.department});
+        }
+      }
+      records=[...unique.values()];
+      scope=factory ? activeTeam.factory+' 전체' : activeTeam.department;
+      period=from+' ~ '+to;
+      coverage='기록 보유 '+availability.join(' / ')+' · 저장분 기준';
+      render();
+    } catch {
+      if(token===request) el('status').textContent='저장된 비가동 기록 또는 시간 단위를 확인할 수 없습니다.';
+    }
+  }
+  el('scope').onchange=analyze;
+  el('filter').onsubmit=e=>{e.preventDefault();void analyze()};
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
+  el('from').value=previousCalendarDay(today);
+  el('to').value=today;
+  void analyze();
+}

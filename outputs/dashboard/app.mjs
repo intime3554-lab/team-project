@@ -1,3 +1,4 @@
+import {allocateEs100Stock,verifiedComponentStock} from './stock-adjustments.mjs';
 import http from 'node:http';
 import { execFile,spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -64,6 +65,17 @@ const today = () => moveDay(previousDay(),1);
 const profile = join(runtimeRoot,'chrome-profile');
 const erpLock = new Store(join(runtimeRoot,'production.sqlite'));
 
+function refreshWindowLayout(args) {
+  if (process.platform !== 'win32') return Promise.resolve('');
+  return new Promise(resolve=>{
+    execFile('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',
+      join(base,'refresh-windows.ps1'),...args],{windowsHide:true,timeout:12000},(error,stdout)=>{
+      if (error) console.error('Refresh window layout:',error.message);
+      resolve(error ? '' : stdout.trim());
+    });
+  });
+}
+
 async function getErpContext() {
   if (signedInContext) return signedInContext;
   const context = await launch(profile);
@@ -83,7 +95,11 @@ const assets = new Map([
     ['/wanted-sans.woff2',['wanted-sans.woff2','font/woff2']],
     ['/wooshin-logo.png',['wooshin-logo.png','image/png']],
     ['/wooshin-network.png',['wooshin-network.png','image/png']],
-    ['/sorento-muffler.png',['sorento-muffler.png','image/png']]
+    ['/sorento-muffler.png',['sorento-muffler.png','image/png']],
+    ['/workcenter-mascots.png',['workcenter-mascots.png','image/png']],
+    ['/wooshin-walk.png',['wooshin-walk.png','image/png']],
+    ['/wooshina-walk.png',['wooshina-walk.png','image/png']],
+    ['/wooshin-hug.png',['wooshin-hug.png','image/png']]
   ]);
   const send = (res,code,body) => res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(body));
 
@@ -145,6 +161,7 @@ async function createDashboard(team) {
   async function refresh(day = previousDay(),planningDay,session=signedInContext,batchToken) {
     const token = batchToken ?? process.pid + ':' + randomUUID();
     if (!batchToken && !erpLock.claim(token)) return {status:'busy',message:'갱신 또는 ERP 로그인 창이 이미 실행 중입니다.'};
+    let placement;
     try {
       history.start(token,planningDay ?? day);
       const config = await readJson(configPath);
@@ -159,7 +176,10 @@ async function createDashboard(team) {
       }
       const context = session ?? await getErpContext();
       const queryPage=await erpPage(context,config.url);
-      if (!batchToken) await queryPage.bringToFront();
+      if (!batchToken) {
+        await queryPage.bringToFront();
+        placement = await refreshWindowLayout(['-Profile',profile]);
+      }
       const rows = await withErpScope(team,()=>collect(config,profile,day,{
         context,planningDay,
         plannedCenters:actualDay=>registeredProduction.report(actualDay,actualDay).rows
@@ -208,7 +228,13 @@ async function createDashboard(team) {
       history.finish(token,'error',message);
       return {status:'error',message};
     } finally {
-      if (!batchToken) erpLock.release(token);
+      if (!batchToken) {
+        try {
+          if (placement) await refreshWindowLayout(['-Placement',placement]);
+        } finally {
+          erpLock.release(token);
+        }
+      }
     }
   }
 
@@ -333,7 +359,8 @@ async function createDashboard(team) {
         const matches = suppliers.length>0 && Number.isFinite(row.total) && suppliers.every(stock=>
           stock.quantity===row.total && Number.isFinite(stock.line) && stock.line===(row.line ?? 0) &&
           Number.isFinite(stock.raw) && stock.raw===(row.raw ?? 0));
-        return {...row,suppliers,supplierMatch:matches};
+        const verifiedStock = verifiedComponentStock(row,suppliers);
+        return {...row,suppliers,supplierMatch:matches,verifiedStock,shortage:verifiedStock ? 0 : row.shortage};
       });
       return send(res,200,{day,rows:compared,savedAt:days[0]?.updated,supplierSavedAt:supplierReport.days[0]?.updated,
         supplierError:supplierReport.attempt?.day===day && supplierReport.attempt.status==='error' ? supplierReport.attempt.message : '',
@@ -397,16 +424,19 @@ async function createDashboard(team) {
         targets.set(id,target);
       }
       const gaps = [];
+      const comparisons = [];
       let unverified = 0;
       for (const [id,row] of targets) {
-        if (!actual.days.length || actuals.has(key(row,''))) {unverified++;continue;}
-        const quantity = actuals.get(id)??0;
+        const verified = actual.days.length > 0 && !actuals.has(key(row,''));
+        const quantity = verified ? (actuals.get(id)??0) : null;
+        comparisons.push({...row,actual:quantity});
+        if (!verified) {unverified++;continue;}
         if (quantity<row.planned) gaps.push({...row,actual:quantity,shortage:row.planned-quantity});
       }
       const unmapped = detail.days.length ? 0 : planned.rows.filter(row=>row.targetProduction>0 &&
         row.workCenters?.length!==1 && (!center || row.workCenters?.some(label=>workCenterCode(label)===center))).length;
       const scopedStops = stopped.rows.filter(row=>!center || workCenterCode(row.workCenter)===center);
-      return send(res,200,{day,gaps,unverified,unmapped,hasPlan:!!(detail.days.length||planned.days.length),
+      return send(res,200,{day,gaps,comparisons,unverified,unmapped,hasPlan:!!(detail.days.length||planned.days.length),
         hasActual:!!actual.days.length,downtime:scopedStops.filter(row=>!row.coverage),
         downtimeAvailable:center ? !!scopedStops.length : !!stopped.days.length,
         downtimeError:stopped.attempt?.day===day ? stopped.attempt.message : ''});
@@ -424,7 +454,13 @@ async function createDashboard(team) {
       const to = url.searchParams.get('to') || day;
       if (!isCalendarDay(from) || !isCalendarDay(to) || from > to) return send(res,400,{message:'날짜 범위를 확인하세요.'});
       const itemQuery = url.searchParams.get('item') ?? '';
-      const result = metrics.get(metric).report(from,to,itemQuery);
+      const shareEs100 = metric==='planning' && team===defaultTeam;
+      const result = metrics.get(metric).report(from,to,shareEs100 ? '' : itemQuery);
+      if (shareEs100) {
+        allocateEs100Stock(result.rows);
+        if (itemQuery) result.rows = result.rows.filter(row=>
+          [row.code,row.name,row.model,...rowWorkCenters(row)].join(' ').toLocaleLowerCase().includes(itemQuery.toLocaleLowerCase()));
+      }
       if (metric==='planning') {
         const registered = registeredProduction.report(from,to,itemQuery);
         const completed = new Set(result.days.map(row=>row.day));

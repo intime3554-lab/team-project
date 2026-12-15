@@ -1,16 +1,18 @@
+import {allocateEs100Stock,verifiedComponentStock} from './stock-adjustments.mjs';
 import http from 'node:http';
 import { execFile,spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { access,mkdir,readFile } from 'node:fs/promises';
+import { access,mkdir,readFile,writeFile,rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Store, previousDay, aggregate, rowWorkCenters, workCenterCode, isCalendarDay } from './store.mjs';
-import { collect, launch } from './erp.mjs';
+import { collect, launch, erpPage } from './erp.mjs';
 import { RefreshHistory, monthRange, monthlyDaily, monthlyAnalysis, dailyColumns, toCsv } from './monthly.mjs';
 import { monthlyPowerPoint } from './monthly-ppt.mjs';
 
 import {teams,defaultTeam,findTeam,teamLabel} from './team-scope.mjs';
 import {withErpScope} from './erp-scope.mjs';
 import {nextDayRequirements} from './delivery-balance.mjs';
+import {collectPurchaseArrivals} from './purchase-arrivals.mjs';
 
 const base = import.meta.dirname;
 const runtimeRoot = process.env.DANGJIN_DATA_DIR ?? join(process.env.LOCALAPPDATA ?? base,'DangjinProduction');
@@ -63,29 +65,6 @@ const today = () => moveDay(previousDay(),1);
 const profile = join(runtimeRoot,'chrome-profile');
 const erpLock = new Store(join(runtimeRoot,'production.sqlite'));
 
-function allocateEs100Stock(rows) {
-  const lots = new Map();
-  for (const row of rows) {
-    const center = rowWorkCenters(row);
-    if (center.length!==1 || row.unit!=='EA') continue;
-    const main = row.code==='H28600-ES100' && workCenterCode(center[0])==='153K30';
-    const half = row.code==='H28600-ES100_H' && workCenterCode(center[0])==='153K31';
-    if (!main && !half) continue;
-    const pair = lots.get(row.day) ?? {};
-    pair[main ? 'main' : 'half'] = row;
-    lots.set(row.day,pair);
-  }
-  for (const {main,half} of lots.values()) {
-    if (!main || !half || ![main.openingStock,main.targetDelivery,half.openingStock,half.targetDelivery].every(Number.isFinite)) continue;
-    const transfer = Math.min(main.openingStock-main.targetDelivery,half.targetDelivery-half.openingStock);
-    if (transfer<=0) continue;
-    main.sharedStockAdjustment = -transfer;
-    half.sharedStockAdjustment = transfer;
-    if (Number.isFinite(main.quantity)) main.quantity -= transfer;
-    if (Number.isFinite(half.quantity)) half.quantity += transfer;
-  }
-}
-
 function refreshWindowLayout(args) {
   if (process.platform !== 'win32') return Promise.resolve('');
   return new Promise(resolve=>{
@@ -110,8 +89,10 @@ async function getErpContext() {
 const assets = new Map([
     ['/',['index.html','text/html; charset=utf-8']],
     ['/ui.js',['ui.js','text/javascript; charset=utf-8']],
+    ['/arrival-guide.mjs',['arrival-guide.mjs','text/javascript; charset=utf-8']],
     ['/team-scope.mjs',['team-scope.mjs','text/javascript; charset=utf-8']],
     ['/style.css',['style.css','text/css; charset=utf-8']],
+    ['/wanted-sans.woff2',['wanted-sans.woff2','font/woff2']],
     ['/wooshin-logo.png',['wooshin-logo.png','image/png']],
     ['/wooshin-network.png',['wooshin-network.png','image/png']],
     ['/sorento-muffler.png',['sorento-muffler.png','image/png']],
@@ -180,17 +161,23 @@ async function createDashboard(team) {
   async function refresh(day = previousDay(),planningDay,session=signedInContext,batchToken) {
     const token = batchToken ?? process.pid + ':' + randomUUID();
     if (!batchToken && !erpLock.claim(token)) return {status:'busy',message:'갱신 또는 ERP 로그인 창이 이미 실행 중입니다.'};
-    let placement, manualContext;
-    let completed = false;
+    let placement;
     try {
       history.start(token,planningDay ?? day);
       const config = await readJson(configPath);
       store.attempt(day,new Date().toISOString(),'running','');
       let productionSaved = false;
       const metricErrors = [];
+      let freshComponents;
+      if(planningDay) {
+        const destination=join(runtime,'purchase-delivery-checks.json');
+        await writeFile(destination+'.tmp',JSON.stringify({day:planningDay,team:team.id,items:[],source:'구매납품품목조회'}),'utf8');
+        await rename(destination+'.tmp',destination);
+      }
       const context = session ?? await getErpContext();
+      const queryPage=await erpPage(context,config.url);
       if (!batchToken) {
-        manualContext = context;
+        await queryPage.bringToFront();
         placement = await refreshWindowLayout(['-Profile',profile]);
       }
       const rows = await withErpScope(team,()=>collect(config,profile,day,{
@@ -204,6 +191,7 @@ async function createDashboard(team) {
           productionSaved = true;
         },
         onMetric(metric,date,records,error,note) {
+          if(metric==='componentStock' && date===planningDay && !error) freshComponents=records;
           const target = reportStores.get(metric);
           history.result(token,metric,date,records,error,note);
           if (error) {
@@ -215,6 +203,16 @@ async function createDashboard(team) {
           }
         }
       }));
+      if(planningDay) {
+        // Never query purchases using an older, failed component-stock snapshot.
+        const arrivals=freshComponents
+          ? await withErpScope(team,()=>collectPurchaseArrivals(queryPage,planningDay,freshComponents))
+          : {day:planningDay,team:team.id,items:[],source:'구매납품품목조회'};
+        const destination=join(runtime,'purchase-delivery-checks.json');
+        await writeFile(destination+'.tmp',JSON.stringify(arrivals,null,2),'utf8');
+        await rename(destination+'.tmp',destination);
+        if(arrivals.items.some(item=>item.status==='error')) metricErrors.push('purchaseArrivals');
+      }
       if (!productionSaved) {
         history.result(token,'production',day,rows);
         store.success(day,rows);
@@ -222,7 +220,6 @@ async function createDashboard(team) {
       const result = metricErrors.length ? {status:'partial',count:rows.length,message:'일부 ERP 지표의 갱신에 실패했습니다.'}
         : {status:'ok',count:rows.length};
       history.finish(token,result.status,result.message);
-      completed = true;
       return result;
     } catch (error) {
       const message = error.code === 'ENOENT' ? erpSetupMessage : error.message.split('\n')[0].slice(0,220);
@@ -233,7 +230,6 @@ async function createDashboard(team) {
     } finally {
       if (!batchToken) {
         try {
-          if (completed) await manualContext?.close().catch(error=>console.error(error.message));
           if (placement) await refreshWindowLayout(['-Placement',placement]);
         } finally {
           erpLock.release(token);
@@ -255,8 +251,8 @@ async function createDashboard(team) {
     try {
       const config = await readJson(configPath);
       context = await getErpContext();
-      const page = context.pages()[0] ?? await context.newPage();
-      await page.goto(config.url,{waitUntil:'domcontentloaded',timeout:25000});
+      const page = await erpPage(context,config.url);
+      if(!await page.locator('#btnDashboard').isVisible()) await page.goto(config.url,{waitUntil:'domcontentloaded',timeout:25000});
       return {status:'ok',message:'전용 Chrome에서 ERP에 로그인한 뒤 창을 열어 두세요.'};
     } catch (error) {
       await context?.close().catch(() => {});
@@ -336,6 +332,17 @@ async function createDashboard(team) {
       }
       return send(res,200,exact);
     }
+    if (req.method === 'GET' && url.pathname === '/api/component-arrivals') {
+      const day = url.searchParams.get('day');
+      if (!isCalendarDay(day)) return send(res,400,{message:'입고안내 기준일을 확인하세요.'});
+      try {
+        const saved = await readJson(join(runtime,'purchase-delivery-checks.json'));
+        return send(res,200,saved.day===day && saved.team===team.id ? saved : {day,team:team.id,items:[]});
+      } catch (error) {
+        if (error.code==='ENOENT') return send(res,200,{day,team:team.id,items:[]});
+        return send(res,500,{message:'저장된 납품 조회 확인자료를 읽지 못했습니다.'});
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/api/component-stock') {
       const day = url.searchParams.get('day');
       if (!isCalendarDay(day)) return send(res,400,{message:'계획 기준일을 확인하세요.'});
@@ -352,15 +359,7 @@ async function createDashboard(team) {
         const matches = suppliers.length>0 && Number.isFinite(row.total) && suppliers.every(stock=>
           stock.quantity===row.total && Number.isFinite(stock.line) && stock.line===(row.line ?? 0) &&
           Number.isFinite(stock.raw) && stock.raw===(row.raw ?? 0));
-        // A supplier row is a view of warehouse stock, not an extra inventory bucket.
-        const stock = suppliers[0];
-        const covered = stock && row.total===null && Number.isFinite(row.required) &&
-          Number.isFinite(row.raw) && row.raw>=0 && Number.isFinite(stock.line) && stock.line>=0 &&
-          (row.line===null || row.line===stock.line) &&
-          Number.isFinite(stock.quantity) && stock.quantity>=stock.line+row.raw &&
-          suppliers.every(entry=>entry.raw===row.raw && entry.line===stock.line && entry.quantity===stock.quantity)
-          ? {line:stock.line,raw:row.raw,quantity:stock.line+row.raw} : null;
-        const verifiedStock = covered && covered.quantity>=row.required ? covered : null;
+        const verifiedStock = verifiedComponentStock(row,suppliers);
         return {...row,suppliers,supplierMatch:matches,verifiedStock,shortage:verifiedStock ? 0 : row.shortage};
       });
       return send(res,200,{day,rows:compared,savedAt:days[0]?.updated,supplierSavedAt:supplierReport.days[0]?.updated,
