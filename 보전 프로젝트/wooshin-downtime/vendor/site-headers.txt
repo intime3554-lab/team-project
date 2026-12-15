@@ -1,0 +1,11 @@
+HTTP/1.1 200 OK
+Cache-Control: private
+Content-Type: text/html; charset=utf-8
+Set-Cookie: userdata_wooshintest_oper_0=.31; path=/; HttpOnly
+Set-Cookie: __RequestVerificationToken=_FQL4xB9WjQzIzR8whFvvbmxi2rZoWmoFryas5_UvhDPPl0jJUSt75WAFHHK9wheu6l_4wgsNnnJduD1HMeqE-vGy7OaNtxARXnnUCq63c81; path=/; HttpOnly
+Content-Security-Policy: default-src 'self' 'unsafe-inline' 'unsafe-eval'  blob: data: https: http: sandbox:; connect-src * data: blob:; frame-ancestors 'self'
+X-XSS-Protection: 1;mode=block
+X-Frame-Options: SAMEORIGIN
+Date: Thu, 03 Dec 2026 07:13:07 GMT
+Content-Length: 30280
+

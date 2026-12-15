@@ -1,0 +1,4 @@
+vendor/
+dist/
+*-inspect.json
+test-results.txt
