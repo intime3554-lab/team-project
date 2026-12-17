@@ -649,7 +649,7 @@ button:focus-visible,a:focus-visible{outline-color:#176b73}
 :is(#stock-target-dialog,#productivity-dialog,#monthly-dialog)>.section-heading{padding-bottom:12px;border-bottom:1px solid #dce5e9}
 :is(#stock-target-dialog,#productivity-dialog,#monthly-dialog)>.section-heading h2{font-size:18px;font-weight:600;color:#213b43}
 :is(#stock-target-dialog,#productivity-dialog,#monthly-dialog) label{font-size:12px;color:#61757c}
-:is(#stock-target-summary,#monthly-analysis-status){font-size:12px;line-height:1.65;color:#61757c}
+#stock-target-summary{font-size:12px;line-height:1.65;color:#61757c}
 #stock-target-summary{padding:8px 0 12px}
 #stock-target-summary p{margin:3px 0}
 #stock-target-summary p:last-child{color:#3f5e69;font-weight:500}
@@ -675,16 +675,16 @@ button:focus-visible,a:focus-visible{outline-color:#176b73}
 #stock-target-rows .target-comparison td.target-unknown{color:#6b7e85}
 #productivity-dialog[open]{width:min(96vw,1160px)}
 #productivity-trend{background:#fff;border:0;border-radius:0;padding:0 8px 0 0}
-:is(#productivity-dialog,#monthly-dialog) .productivity-metric{padding:0;border:1px solid #d6e0e3;border-radius:7px;overflow:hidden;background:#fff}
-:is(#productivity-dialog,#monthly-dialog) .productivity-metric>h3{background:#edf3f5;color:#31535e;border-bottom:1px solid #d6e0e3;border-radius:0;padding:10px 14px;font-size:14px;font-weight:600}
-:is(#productivity-dialog,#monthly-dialog) .productivity-metric-chart{background:#fafcfc;border:0;border-radius:0;padding:12px 14px;--plot-label-bg:#fafcfc;--plot-label:#415b65;--plot-axis:#61757c;--plot-grid:#dce5e9;--plot-line:#176b73}
-:is(#productivity-dialog,#monthly-dialog) .productivity-metric-chart>.stock-range{font-size:12px;color:#61757c;font-weight:400;line-height:1.5}
-:is(#productivity-dialog,#monthly-dialog) .productivity-metric-chart>.unit{font-size:12px;color:#61757c;font-weight:400;margin:7px 0 0}
-:is(#productivity-dialog,#monthly-dialog) .productivity-center-group>h3{font-size:15px;font-weight:600;color:#31535e;background:#e8eff2;padding:10px 12px;border-radius:5px;margin:18px 0 10px}
-:is(#productivity-dialog,#monthly-dialog) .productivity-center-group+.productivity-center-group{border-top:0;margin-top:22px}
-:is(#productivity-dialog,#monthly-dialog) .trend-note{font-size:12px;color:#61757c;line-height:1.65;margin:5px 0}
-:is(#productivity-dialog,#monthly-dialog) .trend-note summary{color:#466774;font-weight:500}
-:is(#productivity-dialog,#monthly-dialog) .downtime-total{font-size:15px;color:#31535e;font-weight:600;padding:10px 14px;margin:0;background:#edf3f5;border-top:1px solid #d6e0e3}
+#productivity-dialog .productivity-metric{padding:0;border:1px solid #d6e0e3;border-radius:7px;overflow:hidden;background:#fff}
+#productivity-dialog .productivity-metric>h3{background:#edf3f5;color:#31535e;border-bottom:1px solid #d6e0e3;border-radius:0;padding:10px 14px;font-size:14px;font-weight:600}
+#productivity-dialog .productivity-metric-chart{background:#fafcfc;border:0;border-radius:0;padding:12px 14px;--plot-label-bg:#fafcfc;--plot-label:#415b65;--plot-axis:#61757c;--plot-grid:#dce5e9;--plot-line:#176b73}
+#productivity-dialog .productivity-metric-chart>.stock-range{font-size:12px;color:#61757c;font-weight:400;line-height:1.5}
+#productivity-dialog .productivity-metric-chart>.unit{font-size:12px;color:#61757c;font-weight:400;margin:7px 0 0}
+#productivity-dialog .productivity-center-group>h3{font-size:15px;font-weight:600;color:#31535e;background:#e8eff2;padding:10px 12px;border-radius:5px;margin:18px 0 10px}
+#productivity-dialog .productivity-center-group+.productivity-center-group{border-top:0;margin-top:22px}
+#productivity-dialog .trend-note{font-size:12px;color:#61757c;line-height:1.65;margin:5px 0}
+#productivity-dialog .trend-note summary{color:#466774;font-weight:500}
+#productivity-dialog .downtime-total{font-size:15px;color:#31535e;font-weight:600;padding:10px 14px;margin:0;background:#edf3f5;border-top:1px solid #d6e0e3}
 #monthly-dialog .monthly-tabs{gap:8px;padding:10px 0;border-color:#dce5e9}
 #monthly-dialog .monthly-tabs button{font-size:14px;font-weight:500;background:#fff;color:#526a74;border-color:#cdd9de}
 #monthly-dialog .monthly-tabs [aria-selected=true]{background:#176b73;color:#fff;border-color:#176b73;font-weight:600}
@@ -1406,6 +1406,92 @@ main button:not(.subtotal-metric):disabled{opacity:.55;cursor:not-allowed}
 }
 @media(max-width:620px){.cause-plot{grid-template-columns:minmax(0,1fr)}}
 
+
+
+/* 월간 실적 분석 가독성 */
+#monthly-dialog, #quick-monthly {
+  --monthly-ink: #172f3b;
+  --monthly-secondary: #304b59;
+  --plot-axis: var(--monthly-ink);
+  --plot-label: var(--monthly-ink);
+}
+#monthly-dialog {font-size:18px;line-height:1.55}
+#monthly-dialog > .section-heading h2,
+#quick-monthly h2 .soft-mint-heading {font-size:26px;font-weight:750;color:var(--monthly-ink)}
+#monthly-dialog :is(h3,.monthly-total h3,.productivity-metric>h3) {font-size:21px;font-weight:700;color:var(--monthly-ink)}
+#monthly-dialog :is(h4,.monthly-downtime-day h4) {font-size:19px;font-weight:700;color:var(--monthly-ink)}
+#monthly-dialog .monthly-tabs {flex-wrap:wrap}
+#monthly-dialog .monthly-tabs button,
+#monthly-dialog :is(button,input,select,a[href]),
+#quick-monthly #monthly-open {font-size:18px;font-weight:700;min-height:44px}
+main #monthly-dialog label:not(table *),
+main #monthly-analysis-status {font-size:18px;color:var(--monthly-secondary)}
+#monthly-dialog :is(.empty,.trend-note,.monthly-downtime-day li,.productivity-metric-chart>.stock-range,.productivity-metric-chart>.unit) {
+  font-size:17px;font-weight:550;color:var(--monthly-secondary)
+}
+#monthly-dialog .productivity-metric-chart {
+  --plot-axis: var(--monthly-ink);
+  --plot-label: var(--monthly-ink);
+}
+#monthly-dialog :is(.monthly-center-summary,.monthly-center-rank,.monthly-center-summary strong) {
+  font-size:18px;font-weight:700
+}
+#monthly-dialog .monthly-center-summary strong {white-space:normal}
+#monthly-dialog .monthly-total-value {font-size:32px}
+#monthly-dialog .monthly-table :is(th,td) {font-size:17px;color:var(--monthly-ink)}
+#monthly-dialog .monthly-table th {font-weight:750}
+#monthly-dialog .monthly-table:not(.monthly-types) table {min-width:1180px}
+#monthly-dialog .monthly-table:not(.monthly-types) th:first-child {width:128px}
+#monthly-dialog .monthly-table:not(.monthly-types) th:last-child {width:132px}
+#quick-monthly > div > p,
+#quick-monthly .inline-overview :is(.overview-period,.overview-stat>span,.overview-bar-label,.overview-bar-value,.empty) {
+  font-size:17px!important;color:var(--monthly-secondary)
+}
+#quick-monthly .inline-overview .overview-stat>strong {font-size:24px}
+
+
+/* 현황판 공통 가독성 */
+:root {
+  --type-title:34px;
+  --type-section:23px;
+  --type-ui:18px;
+  --type-note:17px;
+  --type-value:34px;
+  --readable-ink:#203945;
+  --readable-secondary:#304b59;
+}
+body {line-height:1.55}
+.table-wrap {--type-ui:18px}
+main :is(h2,h3,h4), main .soft-mint-heading {font-weight:700}
+main :is(button,input,select,textarea) {line-height:1.35}
+main :is(button,input,select):focus-visible, main :is(summary,a):focus-visible {
+  outline:3px solid #0a6170;
+  outline-offset:2px;
+}
+main dialog :is(button,input,select,label,summary,a,p,li,th,td) {font-size:18px}
+main dialog > .section-heading h2 {font-size:25px;font-weight:750}
+main :is(.panel,dialog,.inline-overview) :is(.empty,.stock-range,.unit,.trend-note,.overview-period,.overview-bar-label,.overview-bar-value,.overview-stat>span) {
+  font-size:17px!important;
+  color:var(--readable-secondary)!important;
+}
+main .inline-overview .overview-stat>strong {font-size:24px}
+main .productivity-metric-chart {
+  --plot-axis:var(--readable-ink)!important;
+  --plot-label:var(--readable-ink)!important;
+}
+main :is(dialog,.panel) .maintenance-grid :is(td,th),
+main #maintenance-chart .cause-legend button {font-size:18px}
+main #maintenance-chart .cause-legend button {grid-template-columns:12px minmax(0,1fr) auto 70px}
+@media(min-width:1400px){main #component-stock-dialog .component-stock-table :is(td,th){font-size:18px!important}}
+main #detail-scroll table tr.column-total td,
+main #detail-scroll table tr.column-total td * {color:var(--readable-ink);font-weight:700}
+#quick-summary .soft-mint-heading {font-size:18px}
+#quick-summary article {grid-template-rows:auto minmax(48px,1fr) auto}
+#quick-summary article :is(h2,.card-details) {white-space:normal;overflow-wrap:anywhere}
+main :is(.monthly-tabs,.cause-switch,.dashboard-controls) {flex-wrap:wrap}
+
+main #monthly-dialog .monthly-tabs button{font-size:18px!important}
+
 #component-stock-dialog .arrival-live-table td .arrival-live-quantity{display:block}
 #component-stock-dialog .arrival-live-table td .arrival-live-quantity.received{color:#13734b}
 
@@ -1524,3 +1610,8 @@ main #center-badges{padding:0!important;margin-top:6px!important}
 #detail-scroll #rows tr td:nth-child(4){color:#567072}
 #detail-scroll table tr:not(.work-center-group) :is(td,th){border-left-color:#dce8e7!important}
 #day-context{margin:0 20px 0 0!important}#center-note{font-size:13px!important}
+
+@media(min-width:1400px){
+  main #detail-scroll table thead th,main #detail-scroll table tbody tr:not(.work-center-group) td{font-size:16px!important}
+  main #detail-scroll table tbody tr.column-total td,main #detail-scroll table tbody .column-total .subtotal-metric{font-size:15px!important}
+}

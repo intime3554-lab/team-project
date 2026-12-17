@@ -160,6 +160,6 @@ export function monthlyAnalysis(reports, center = '') {
     defectTypes:grouped(defects,'type'), defectContents:grouped(defectsWithContent,'content',true), defectTotals:aggregate(defects),
     defectRecords:defectsWithContent.map(({day,workCenter,code,name,type,content,quantity,unit})=>
       ({day,workCenter,code,name,type,content,quantity,unit})),
-    defectDays:center ? new Set(defects.map(row=>row.day)).size : reports.defects.days.length,
+    defectDays:reports.defects.days.length,
   };
 }

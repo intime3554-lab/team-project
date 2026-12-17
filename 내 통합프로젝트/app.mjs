@@ -1,3 +1,4 @@
+import {keepDefectRecord} from './defect-filter.mjs';
 import {allocateEs100Stock,verifiedComponentStock} from './stock-adjustments.mjs';
 import {productionUnits} from './production-units.mjs';
 import http from 'node:http';
@@ -117,7 +118,8 @@ async function createDashboard(team) {
   const supplierStock = new Store(join(runtime,'supplier-stock.sqlite'));
   const registeredProduction = new Store(join(runtime,'registered-production-by-center.sqlite'));
   const downtime = new Store(join(runtime,'production-downtime.sqlite'));
-  const defects = new Store(join(runtime,'production-defects.sqlite'));
+  const defects = new Store(join(runtime,'production-defects.sqlite'),
+    (_day,rows)=>rows.filter(keepDefectRecord));
   const productivity = new Store(join(runtime,'work-center-productivity.sqlite'));
   const metrics = new Map([
     ['production',store],
@@ -131,7 +133,7 @@ async function createDashboard(team) {
 
   const refreshPlanning = (day,session,batchToken) => refresh(moveDay(day,-1),day,session,batchToken);
 
-  function stockComparison(day) {
+  function stockComparison(day, {previousTargets = false} = {}) {
     const target = stockTargets.report(day,day);
     const key = row=>JSON.stringify([row.code,row.unit]);
     const targets = new Map(target.rows.map(row=>[key(row),row.quantity]));
@@ -148,13 +150,26 @@ async function createDashboard(team) {
       if (Number.isFinite(row.openingStock)) item.stocks.add(row.openingStock);
       items.set(key(row),item);
     }
+    const previous = new Map();
+    if (previousTargets) {
+      const missing = new Set([...items.keys()].filter(id=>!targets.has(id)));
+      for (const date of stockTargets.snapshotDaysBefore(day)) {
+        if (!missing.size) break;
+        for (const row of stockTargets.report(date,date).rows) {
+          const id = key(row);
+          if (Number.isFinite(row.quantity) && missing.delete(id)) {
+            previous.set(id,{day:date,quantity:row.quantity});
+          }
+        }
+      }
+    }
     const rows = [...items.values()].map(item=>{
       const actual = item.stocks.size>1 ? null : item.stocks.values().next().value ?? item.openingStock ?? null;
       const goal = targets.get(key(item)) ?? null;
       const ratio = Number.isFinite(actual) && goal>0 ? actual/goal : null;
       const status = !Number.isFinite(actual) || goal===null ? 'unknown' :
         ratio>=2 ? 'high' : actual<goal ? 'low' : goal===0 && actual>0 ? 'noGoal' : 'normal';
-      return {code:item.code,name:item.name,unit:item.unit,centers:[...item.centers],actual,goal,ratio,status};
+      return {code:item.code,name:item.name,unit:item.unit,centers:[...item.centers],actual,goal,ratio,status,previousGoal:previous.get(key(item)) ?? null};
     });
     return {day,rows,available:!!target.days.length,
       error:target.attempt?.day===day && target.attempt.status==='error' ? target.attempt.message : ''};
@@ -164,6 +179,8 @@ async function createDashboard(team) {
     const token = batchToken ?? process.pid + ':' + randomUUID();
     if (!batchToken && !erpLock.claim(token)) return {status:'busy',message:'갱신 또는 ERP 로그인 창이 이미 실행 중입니다.'};
     let placement;
+    let manualContext;
+    let completed = false;
     try {
       history.start(token,planningDay ?? day);
       const config = await readJson(configPath);
@@ -179,6 +196,7 @@ async function createDashboard(team) {
       const context = session ?? await getErpContext();
       const queryPage=await erpPage(context,config.url);
       if (!batchToken) {
+        manualContext = context;
         await queryPage.bringToFront();
         placement = await refreshWindowLayout(['-Profile',profile]);
       }
@@ -222,6 +240,7 @@ async function createDashboard(team) {
       const result = metricErrors.length ? {status:'partial',count:rows.length,message:'일부 ERP 지표의 갱신에 실패했습니다.'}
         : {status:'ok',count:rows.length};
       history.finish(token,result.status,result.message);
+      completed = true;
       return result;
     } catch (error) {
       const message = error.code === 'ENOENT' ? erpSetupMessage : error.message.split('\n')[0].slice(0,220);
@@ -232,6 +251,7 @@ async function createDashboard(team) {
     } finally {
       if (!batchToken) {
         try {
+          if (completed) await manualContext?.close().catch(error=>console.error('ERP browser close:',error.message));
           if (placement) await refreshWindowLayout(['-Placement',placement]);
         } finally {
           erpLock.release(token);
@@ -322,13 +342,13 @@ async function createDashboard(team) {
     if (req.method === 'GET' && url.pathname === '/api/stock-targets') {
       const day = url.searchParams.get('day');
       if (!day || !isCalendarDay(day)) return send(res,400,{message:'재고 비교 기준일을 확인하세요.'});
-      const exact = stockComparison(day);
+      const exact = stockComparison(day,{previousTargets:true});
       const hasStock = result=>result.rows.some(row=>Number.isFinite(row.actual));
       if (url.searchParams.get('fallback')==='latest' && !hasStock(exact)) {
         const candidates = [...new Set([metrics.get('planning'),registeredProduction,stockByCenterHistory]
           .flatMap(source=>source.snapshotDaysBefore(day)))].sort().reverse();
         for (const candidate of candidates) {
-          const saved = stockComparison(candidate);
+          const saved = stockComparison(candidate,{previousTargets:true});
           if (hasStock(saved)) return send(res,200,{...saved,requestedDay:day,requestedError:exact.error});
         }
       }
