@@ -257,7 +257,10 @@ async function load({background=false} = {}) {
         const title = node('td','');
         title.colSpan = columns;
         const summary = node('div','','work-center-group-label');
-        summary.append(node('span',label,'work-center-name'));
+        const name = node('span',label,'work-center-name');
+        const parts = label.match(/^(\S+)\s+:\s+(.+)$/);
+        if (parts) name.replaceChildren(node('b',parts[1]),parts[2]);
+        summary.append(name);
 
         title.append(summary);
         heading.append(title);
@@ -299,6 +302,9 @@ async function load({background=false} = {}) {
         rendered.push(...columnTotalRows(items.filter(row=>row.day===totalDay),data.metric,label,totalDay!==selectedDay));
       }
       table.replaceChildren(...rendered);
+      for (const cell of table.querySelectorAll('td.number')) {
+        if (cell.textContent.trim()==='0') cell.classList.add('zero');
+      }
       byId('totals-footer').replaceChildren(...(mode==='all' ? columnTotalRows(visible,data.metric) : []));
       if (!visible.length) {
         const tr = node('tr','');
@@ -695,12 +701,12 @@ async function loadDefects(day,generation) {
     const data = await response.json();
     if (generation!==seq) return;
     const amounts = Object.entries(data.totals).map(([unit,count])=>fmt.format(count)+' '+unit);
-    value.textContent = data.available ? amounts.join(' · ') || '등록 없음' : data.error ? '조회 실패' : '미수집';
+    value.textContent = data.available ? amounts.join(' · ') || '집계 대상 0건' : data.error ? '조회 실패' : '미수집';
     formatCardUnit(value);
-    detail.replaceChildren(node('p',day+' · ERP 불량내역현황','stock-range'));
+    detail.replaceChildren(node('p',day+' · ERP 불량내역현황 · 탑&앤드 불량 및 양산 Trial 제외','stock-range'));
     if (data.rows.length) detail.append(renderDefectCharts(data.rows,data.centerProduction));
     if (!data.rows.length) detail.append(node('p',data.error ||
-      (data.available ? '등록된 불량 내역이 없습니다.' : '이 실적일의 불량 내역이 아직 수집되지 않았습니다.'),'empty'));
+      (data.available ? '집계 대상 불량이 없습니다.' : '이 실적일의 불량 내역이 아직 수집되지 않았습니다.'),'empty'));
     for (const row of data.rows) {
       const entry = node('div','','defect-entry');
       entry.append(node('strong',row.code+' · '+fmt.format(row.quantity)+' '+row.unit,'detail-alert'),
@@ -916,8 +922,11 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
     for (const {canvas,known,goals,plotDays,unit} of plots) {
       const width = canvas.clientWidth;
       if (!width) continue;
-      const labelFont = comparison ? '650 15px system-ui' : '800 14px system-ui';
-      const axisFont = '700 13px system-ui';
+      const labelFont = '800 18px system-ui';
+      const axisFont = '750 16px system-ui';
+      const dateLaneHeight = 22;
+      const labelLaneHeight = 24;
+      const labelHalfHeight = 11;
       const ctx = canvas.getContext('2d');
       ctx.font = labelFont;
       const points = [...known,...goals];
@@ -949,10 +958,10 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
       const lanes = Math.max(1,Math.min(known.length,Math.ceil((labelWidth+8)/spacing)));
       const quantityStep = Math.max(1,Math.ceil((labelWidth+8)/spacing));
       const dateLanes = calendar ? Math.min(4,Math.max(1,Math.ceil((dateWidth+8)/spacing))) : 1;
-      const labelPadding = comparison ? 0 : (lanes-1)*18;
+      const labelPadding = comparison ? 0 : (lanes-1)*labelLaneHeight;
       const top = 28+labelPadding;
       const comparisonPadding = comparison ? 22 : 0;
-      const datePadding = 34+(dateLanes-1)*17+comparisonPadding;
+      const datePadding = 40+(dateLanes-1)*dateLaneHeight+comparisonPadding;
       const height = (comparison ? 175 : 155)+labelPadding+datePadding;
       canvas.style.height = height+'px';
       const ratio = window.devicePixelRatio || 1;
@@ -1000,9 +1009,9 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
         const day = calendar ? calendarDays[index] : plotDays[index];
         const column = x(index);
         ctx.strokeStyle=gridColor;
-        if (!comparison) {ctx.beginPath();ctx.moveTo(column,top);ctx.lineTo(column,bottom+5+comparisonPadding+lane*17);ctx.stroke();}
+        if (!comparison) {ctx.beginPath();ctx.moveTo(column,top);ctx.lineTo(column,bottom+5+comparisonPadding+lane*dateLaneHeight);ctx.stroke();}
         ctx.fillStyle=axisColor;ctx.textAlign='center';
-        ctx.fillText(dateText(day),column,bottom+18+comparisonPadding+lane*17);
+        ctx.fillText(dateText(day),column,bottom+18+comparisonPadding+lane*dateLaneHeight);
       };
       if (divisions>=0) {
         if (calendar && labelStep===1) {
@@ -1062,7 +1071,7 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
         if (!comparison) {
           const half = ctx.measureText(label).width/2+3;
           ctx.fillStyle=labelBackground;
-          ctx.fillRect(center-half,textY-8,half*2,16);
+          ctx.fillRect(center-half,textY-labelHalfHeight,half*2,labelHalfHeight*2);
         }
         ctx.fillStyle=color;
         ctx.fillText(label,center,textY);
@@ -1078,7 +1087,7 @@ function renderDailyTrend(chart,rows,from,to,workCenter,metric,field,numberForma
         }
       } else {
         known.forEach((point,index)=>drawQuantity(point,
-          lanes===1 ? y(point.sum)-15 : top-15-(index%lanes)*18,labelColor));
+          lanes===1 ? y(point.sum)-15 : top-15-(index%lanes)*labelLaneHeight,labelColor));
       }
     }
   };
@@ -1176,7 +1185,7 @@ function renderMonthlyOverview(analysis,report,month) {
     const confirmed = daily.filter(row=>row.unit===unit && Number.isFinite(row[field]));
     return confirmed.length ? productivityFormat.format(confirmed.reduce((sum,row)=>sum+row[field],0))+' '+unit : '';
   }).filter(Boolean).join(' · ') || '자료 없음';
-  const defects = Object.entries(analysis.defectTotals ?? {}).map(([unit,n])=>productivityFormat.format(n)+' '+unit).join(' · ') || '자료 없음';
+  const defects = Object.entries(analysis.defectTotals ?? {}).map(([unit,n])=>productivityFormat.format(n)+' '+unit).join(' · ') || (analysis.defectDays ? '등록 수량 0' : '자료 없음');
   overviewSummary(output,[['월 생산 실적',totals('production')],['월 불량수량',defects],['월 비가동 합계',(analysis.downtimeByCenter ?? []).length ? productivityFormat.format(analysis.downtimeTotal)+' 분' : '자료 없음']]);
   output.append(node('p',month+' · 전체 워크센터 · 비가동 실적등록 기준 · 기록 없는 날짜는 0으로 보완하지 않습니다.','overview-period'));
   const plots = node('div','','overview-plots');
@@ -2048,6 +2057,7 @@ async function loadMonthlyAnalysis() {
     const defectTotal = Object.entries(data.defectTotals).map(([unit,quantity])=>summary(quantity,unit)).join(' / ') ||
       (data.defectDays ? '등록 수량 0' : '자료 없음');
     addMonthlyTotal(defectResults,'월 불량수량 총합계',defectTotal,'defect');
+    if (data.defectDays) defectResults.append(node('p','불량 조회가 저장된 '+fmt.format(data.defectDays)+'일 기준 · 탑&앤드 불량 및 양산 Trial 제외','stock-range'));
     defectResults.append(node('h3','워크센터별 총불량수량'));
     const centerDefects = new Map();
     for (const row of data.defectRecords ?? []) {
@@ -2055,7 +2065,8 @@ async function loadMonthlyAnalysis() {
       if (!centerDefects.has(center)) centerDefects.set(center,[]);
       centerDefects.get(center).push(row);
     }
-    if (!centerDefects.size) defectResults.append(node('p','저장된 불량 상세 기록이 없습니다.','empty'));
+    if (!centerDefects.size) defectResults.append(node('p',data.defectDays ?
+      '조회가 저장된 날짜에 집계 대상 불량이 없습니다.' : '이 달에 저장된 불량 조회 결과가 없습니다.','empty'));
     const defectGroups = [...centerDefects].map(([center,rows])=>{
       const amounts = new Map();
       for (const row of rows) {
@@ -2119,7 +2130,7 @@ async function loadMonthlyAnalysis() {
       wrap.append(table);
       details.append(wrap);
     }
-    if (data.center) addTypes(defectResults,'불량 내용별 합계',data.defectContents,true);
+    if (data.center && data.defectContents.length) addTypes(defectResults,'불량 내용별 합계',data.defectContents,true);
     productivityResults.append(node('h3','월 워크센터별 생산성 추이'));
     const centers = new Map();
     for (const row of data.productivity) {
@@ -2404,9 +2415,9 @@ setInterval(() => {
         angle=end;
       });
     }
-    ctx.textAlign='center';ctx.fillStyle='#57717b';ctx.font='14px sans-serif';
+    ctx.textAlign='center';ctx.fillStyle='#304b59';ctx.font='700 17px sans-serif';
     ctx.fillText(pages.length>1?'선택 구간':'분류된 기록',140,109);
-    ctx.fillStyle='#133e48';ctx.font='bold 26px sans-serif';ctx.fillText(fmt.format(total)+'회',140,140);
+    ctx.fillStyle='#133e48';ctx.font='bold 29px sans-serif';ctx.fillText(fmt.format(total)+'회',140,140);
     items.forEach((c,i)=>{
       const button=actionButton('',()=>openCause(c));
       const dot=node('canvas','');dot.width=dot.height=12;
