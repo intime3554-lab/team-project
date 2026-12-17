@@ -1323,9 +1323,9 @@ function renderStockTargets() {
   for (const row of visible.sort((a,b)=>a.centers.join().localeCompare(b.centers.join(),'ko') || a.code.localeCompare(b.code,'ko'))) {
     const tr = tbody.insertRow();
     const label = row.centers.length>1 ? '공유 · '+row.centers.map(x=>x.split(':')[0].trim()).join(' / ') : row.centers[0] || '미분류';
-    for (const text of [label,row.code,row.unit,format(row.goal),format(row.actual),row.ratio===null ? '—' : percent.format(row.ratio)]) {
-      tr.append(node('td',text));
-    }
+    for (const text of [label,row.code,row.unit]) tr.append(node('td',text));
+    const goal = node('td',format(row.goal ?? 0));
+    tr.append(goal,node('td',format(row.actual)),node('td',row.ratio===null ? '—' : percent.format(row.ratio)));
     tr.append(node('td',row.goal===0 && row.actual===0 ? '목표 일치' : statusLabels[row.status],'target-'+row.status));
   }
   output.append(table);
