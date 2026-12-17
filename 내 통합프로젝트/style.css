@@ -1408,3 +1408,83 @@ main button:not(.subtotal-metric):disabled{opacity:.55;cursor:not-allowed}
 
 #component-stock-dialog .arrival-live-table td .arrival-live-quantity{display:block}
 #component-stock-dialog .arrival-live-table td .arrival-live-quantity.received{color:#13734b}
+
+/* WSPF 2 */
+body{background:#f2f6f6!important;color:#19393f}
+body main{padding:0 2vw 40px!important;margin:0 0 0 58px!important;width:auto!important;max-width:none!important}
+#quick-nav,#quick-nav-toggle{background:#103d44!important;color:white!important;border:0!important;width:58px!important;left:0!important}
+#quick-nav a,#quick-nav button{color:#c8e3df!important;margin:5px auto}
+#quick-nav a[aria-current]{background:#286068!important;color:white!important}
+main header.blueprint-header{background:linear-gradient(102deg,#fff 40%,#f4fbfa)!important;margin:0 -2vw!important;padding:0 3vw!important;height:168px!important;min-height:0!important;border:0!important;grid-template-columns:1.08fr 1fr!important;align-items:center!important}
+.blueprint-header>div:first-child{display:flex!important;flex-direction:column;align-items:start;justify-content:center;gap:9px;height:auto!important}
+.blueprint-header .site,.blueprint-header h1,.blueprint-header .header-purpose{margin:0!important;position:static!important;transform:none!important}
+.blueprint-header .site img{width:108px!important;height:auto!important}
+main .blueprint-header>div:first-child h1{font-size:clamp(25px,2.46vw,43px)!important;line-height:1.17!important;color:#113941!important;letter-spacing:-.046em!important;font-weight:780!important}
+.header-purpose strong{font-size:clamp(12px,1vw,16px)!important;font-weight:500!important;color:#506b71}
+main .blueprint-header .workbench-hub{border:0!important;background:none!important;box-shadow:none!important;min-height:0!important;height:160px!important;zoom:.78}
+main #wooshin-intro{margin:0 -2vw 0!important;border:0!important;border-radius:0;min-height:94px;height:94px;background:linear-gradient(98deg,#dbefeb,#f7fcfa 48%,#d8ede9)}
+#wooshin-intro .wooshin-slogan{font-size:18px;font-weight:690}
+#wooshin-intro .wooshin-walk-sprite{width:46px;height:61px}
+#wooshin-intro .wooshin-name{font-size:12px}
+#wooshin-intro .wooshin-hug{bottom:8px;height:76px}
+main .dashboard-controls{background:none!important;margin:0!important;padding:12px 0!important;border:0!important;box-shadow:none!important}
+#quick-summary{display:grid!important;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:0!important;border-radius:15px;overflow:hidden;background:white;box-shadow:0 3px 15px #173b4110;margin:0 0 18px!important}
+main #quick-summary article[data-card-tone]{display:flex!important;flex-direction:column;justify-content:center;align-items:center;padding:13px 0 9px!important;margin:0!important;gap:6px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;min-height:0!important;height:auto!important;position:relative}
+#quick-summary article+article:after{content:"";position:absolute;left:0;top:18%;bottom:18%;width:1px;background:#dce7e7}
+main #quick-summary article h2{border:0!important;padding:0!important;margin:0!important;display:flex;align-items:center;gap:7px}
+main #quick-summary article h2 .soft-mint-heading{background:none!important;font-weight:610;color:#476369;font-size:clamp(12px,1vw,16px)}
+main #quick-summary article .value{margin:0!important;font-size:clamp(22px,2vw,34px)!important;line-height:1.35!important;font-weight:760!important;min-height:0!important}
+main #quick-summary article .value small{font-size:.56em;font-weight:600}
+#component-stock-value.is-clear{color:#148267!important}
+main #quick-summary article[data-card-tone] button.card-details{background:none!important;border:0!important;margin:0!important;min-height:0!important;padding:0!important;height:21px!important;font-size:13px!important;color:#637d82!important;box-shadow:none!important}
+main>.panel{box-shadow:none!important;border:0!important;border-radius:15px!important;padding:20px 24px!important}
+#center-badges .brief-pair{gap:12px!important}
+#center-badges .brief-pair .brief-card{background:#f1f8f6!important;border-radius:11px;box-shadow:none!important;color:#174a44!important;padding:14px!important;gap:8px 12px!important;grid-template-columns:46px 1fr auto!important}
+#center-badges .brief-card.badge-downtime{background:#fcf6ee!important;color:#875222!important}
+#center-badges .brief-card.badge-defects{background:#fcf2f2!important;color:#96374b!important}
+#center-badges .brief-card .center-badge-icon{width:44px!important;height:44px!important;box-shadow:none}
+#center-badges .brief-card :is(.brief-info,.brief-info *, .brief-total,.brief-speech){color:inherit!important}
+#center-badges .brief-card .brief-total{font-size:28px!important}
+#center-badges .brief-card .brief-speech{background:none!important;font-size:14px;padding:0!important;grid-column:1/-1;font-weight:530}
+#center-badges .brief-speech:before{display:none}
+#day-context{margin-bottom:8px}
+#detail-scroll th{background:#e8f2f1!important;color:#204c53!important}
+#detail-scroll th:nth-child(n+11){background:#d7ebe7!important}
+@media(max-width:1150px){.blueprint-header .workbench-hub{zoom:.7!important}
+#quick-summary svg{display:none}
+main .blueprint-header>div:first-child h1{font-size:2.4vw!important}
+}
+html body{padding-left:0!important;margin-left:0!important}
+main .blueprint-header .workbench-hub{transform:translateY(-5px)}
+main .blueprint-header .site{justify-content:flex-start!important}
+main .blueprint-header .wooshin-brand{width:auto!important}
+#center-badges .brief-pair .brief-card{min-height:116px!important;height:auto!important;grid-template-rows:minmax(60px,auto) auto!important;align-content:center!important}
+#center-badges .brief-card .brief-speech{min-height:0!important;line-height:20px!important;margin:0!important}
+#center-badges .brief-card .brief-info{min-height:60px!important;height:auto!important;display:flex;flex-direction:column;justify-content:start}
+#center-badges{margin:12px 0!important;padding-top:12px!important}
+main #filters :is(select,input,button){height:38px!important;border-color:#cbdcdd!important}
+main .query-toolbar{background:transparent!important}
+main #quick-summary article .value{min-height:48px!important;flex:none!important}
+#quick-summary article h2{min-height:22px!important}
+main .product-heading{margin-top:16px!important}
+#quick-nav[data-expanded=true]{width:min(260px,85vw)!important}
+#quick-nav-title{color:white}
+#quick-nav :is(a,button):hover,#quick-nav-toggle:hover{background:#286068!important}
+#quick-nav .quick-nav-heading{padding-left:60px}
+main #quick-summary article:has(#component-stock-value.has-shortage){background:#fff4f3!important}
+main #quick-summary article .multiple-units{font-size:16px!important;flex-wrap:wrap}
+main #quick-summary article h2{justify-content:center}
+#center-badges .brief-card .center-badge-icon{grid-row:1}
+#center-badges .brief-card .brief-speech strong{color:inherit}
+@media(max-width:1150px){
+ main #quick-summary article .value:not(.multiple-units){font-size:clamp(15px,2vw,22px)!important}
+ main #quick-summary article h2 .soft-mint-heading{font-size:clamp(10px,1.26vw,14px)}
+ main #quick-summary article[data-card-tone] button.card-details{font-size:12px!important}
+}
+@media(max-width:800px){
+ main header.blueprint-header{height:auto!important;grid-template-columns:1fr!important;padding-block:14px!important}
+ main .blueprint-header>div:first-child h1{font-size:clamp(18px,4vw,29px)!important}
+ main .blueprint-header .workbench-hub{grid-column:1!important;grid-row:2!important}
+ main #quick-summary{grid-template-columns:repeat(6,minmax(115px,1fr))!important;overflow-x:auto}
+ main>.panel{padding:12px!important}
+}

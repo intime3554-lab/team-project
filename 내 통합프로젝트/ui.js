@@ -49,6 +49,13 @@ function renderColumnDate(id,title,dates) {
   heading.prepend(label);
 }
 
+function formatCardUnit(value) {
+  const text=value.textContent;
+  if(!value.classList.contains('multiple-units') && text.endsWith(' EA')) {
+    value.replaceChildren(text.slice(0,-3)+' ',node('small','EA'));
+  }
+}
+
 async function load({background=false} = {}) {
   const generation = ++seq;
   try {
@@ -142,6 +149,7 @@ async function load({background=false} = {}) {
         value.textContent = amounts.length ? fmt.format(amounts[0][1])+' '+amounts[0][0] :
           summary.latest ? '조회 결과 없음' : summary.attempt?.status === 'error' ? '갱신 실패' : '수집 대기';
       }
+      formatCardUnit(value);
       const subtitle = key === 'production' ? 'basis' : key + '-basis';
       const label = {production:'실적 기준일',shipping:'ERP 납품계획수정 · 우신',planning:'계획일 아침 사내재고 + 생산계획 − 납품계획'}[key];
       byId(subtitle).textContent = label + ' ' + (summary.latest?.day ?? '—') +
@@ -688,6 +696,7 @@ async function loadDefects(day,generation) {
     if (generation!==seq) return;
     const amounts = Object.entries(data.totals).map(([unit,count])=>fmt.format(count)+' '+unit);
     value.textContent = data.available ? amounts.join(' · ') || '등록 없음' : data.error ? '조회 실패' : '미수집';
+    formatCardUnit(value);
     detail.replaceChildren(node('p',day+' · ERP 불량내역현황','stock-range'));
     if (data.rows.length) detail.append(renderDefectCharts(data.rows,data.centerProduction));
     if (!data.rows.length) detail.append(node('p',data.error ||
@@ -1484,6 +1493,7 @@ async function loadComponentStock(day) {
   const unknown = result.rows.filter(row=>!Number.isFinite(row.shortage)).length;
   const value = byId('component-stock-value');
   value.classList.toggle('has-shortage',shortages>0);
+  value.classList.toggle('is-clear',!shortages && !result.error && !!result.savedAt && !unknown);
   value.textContent = shortages ? '부족 '+fmt.format(shortages)+'건' : result.error ? '조회 실패' :
     !result.savedAt ? '수집 대기' : unknown ? '부족 미확인' : '부족 없음';
   renderComponentStock();
