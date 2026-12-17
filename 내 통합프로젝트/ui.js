@@ -1,4 +1,4 @@
-import {teams,defaultTeam,findTeam,teamLabel} from '/team-scope.mjs';
+import {teams,defaultTeam,findTeam,teamLabel,productionUnits} from '/team-scope.mjs';
 import {arrivalGuide} from '/arrival-guide.mjs';
 
 const activeTeam = findTeam(new URLSearchParams(location.search).get('team')) ?? defaultTeam;
@@ -49,6 +49,13 @@ function renderColumnDate(id,title,dates) {
   heading.prepend(label);
 }
 
+function formatCardUnit(value) {
+  const text=value.textContent;
+  if(!value.classList.contains('multiple-units') && text.endsWith(' EA')) {
+    value.replaceChildren(text.slice(0,-3)+' ',node('small','EA'));
+  }
+}
+
 async function load({background=false} = {}) {
   const generation = ++seq;
   try {
@@ -75,6 +82,35 @@ async function load({background=false} = {}) {
       chosenDay ? detailReport(chosenDay) : stock.then(r=>r.defaultRefreshDay ?
         detailReport(r.defaultRefreshDay) : query(params).then(defaults=>detailReport(defaults.defaultRefreshDay)))
     ]);
+    // Older running servers return raw units until the next server restart.
+    const productionSummary = data.summaries.production;
+    const productionDay = productionSummary.latest?.day;
+    if (activeTeam.id==='dangjin-4' && productionDay &&
+        Object.hasOwn(productionSummary.totals,'단위 미표시')) {
+      const search = new URLSearchParams(params);
+      search.set('metric','production');
+      search.set('from',productionDay);
+      search.set('to',productionDay);
+      const detail = data.metric==='production' ? data : await query(search).catch(()=>null);
+      if (detail) {
+        let evidence = detail.rows;
+        if (params.get('center') || params.get('item')) {
+          search.delete('center');
+          search.delete('item');
+          evidence = await query(search).then(report=>report.rows).catch(()=>[]);
+        }
+        const corrected = productionUnits(activeTeam.id,productionDay,evidence);
+        const codes = new Set(corrected.filter(row=>row.unitInferred).map(row=>row.code));
+        const totals = productionSummary.totals;
+        detail.rows = detail.rows.map(row=>{
+          if (row.day!==productionDay || !codes.has(row.code) || row.unit!=='단위 미표시') return row;
+          totals['단위 미표시'] -= row.quantity;
+          totals.EA = (totals.EA ?? 0) + row.quantity;
+          return {...row,unit:'EA',unitInferred:true};
+        });
+        if (codes.size && !totals['단위 미표시']) delete totals['단위 미표시'];
+      }
+    }
     if (generation !== seq || (background && byId('attainment-dialog').open)) return;
     byId('erp-day').value ||= data.defaultRefreshDay;
     const selectedDay = byId('erp-day').value;
@@ -113,6 +149,7 @@ async function load({background=false} = {}) {
         value.textContent = amounts.length ? fmt.format(amounts[0][1])+' '+amounts[0][0] :
           summary.latest ? '조회 결과 없음' : summary.attempt?.status === 'error' ? '갱신 실패' : '수집 대기';
       }
+      formatCardUnit(value);
       const subtitle = key === 'production' ? 'basis' : key + '-basis';
       const label = {production:'실적 기준일',shipping:'ERP 납품계획수정 · 우신',planning:'계획일 아침 사내재고 + 생산계획 − 납품계획'}[key];
       byId(subtitle).textContent = label + ' ' + (summary.latest?.day ?? '—') +
@@ -234,7 +271,9 @@ async function load({background=false} = {}) {
           const workCenter = row.workCenter || (row.workCenters?.length ?
             row.workCenters.join(' · ') + (row.workCenters.length>1 ? ' (공유)' : '') : '미분류');
           for (const value of [row.day,row.model,row.code]) tr.append(node('td',value ?? '—'));
-          tr.append(node('td',workCenter,'center-cell'),node('td',row.unit));
+          const unitCell=node('td',row.unit);
+          if (row.unitInferred) unitCell.title='같은 실적일·품번에서 확인한 EA로 보완';
+          tr.append(node('td',workCenter,'center-cell'),unitCell);
           if (calculated) tr.append(
             node('td',row.openingStock === null ? '미확인' : fmt.format(row.openingStock) + (row.openingSource === '창고별 수불집계' ? ' (수불집계)' : row.openingSource === '창고별 재고조회' ? ' (창고)' : ''),planning ? 'number in-house-stock' : 'number'),
             node('td',fmt.format(row.production),'number'),node('td',fmt.format(row.delivery),'number')
@@ -507,7 +546,10 @@ async function loadCenterBadges(day,generation) {
     const content = node('div','','center-badge-list');
     const pair=node('div','','brief-pair');
     const reports=node('div','','brief-reports');
-    content.append(pair,reports);
+    const achieved=node('div','','achievement-lines');
+    achieved.id='achieved-lines';
+    achieved.hidden=true;
+    content.append(pair,reports,achieved);
     let count=0;
     function badge(kind,center,title,value,headers,rows,brief) {
       const details = node('details','','center-badge '+kind);
@@ -560,13 +602,12 @@ async function loadCenterBadges(day,generation) {
         else amount.textContent=value;
         card.append(icon,info,amount,speech);
         summary.lastChild.textContent=rows.length+'건';
-        pair.append(card);
+        if (kind==='badge-downtime') pair.prepend(card);
+        else pair.append(card);
       }
       return details;
     }
     for (const [,{label,plan,defects,stops,defectTotals,stopTotal}] of [...centers].sort(([a],[b])=>a.localeCompare(b,'ko'))) {
-      const group = node('section','','center-badge-group');
-      group.setAttribute('aria-label',label);
       const totals = new Map();
       for (const row of plan) {
         const total = totals.get(row.unit) ?? {planned:0,actual:0};
@@ -578,7 +619,7 @@ async function loadCenterBadges(day,generation) {
           [...totals.values()].every(total=>total.actual>=total.planned)) {
         const rate=(actual,planned)=>planned>0 ? fmt.format(Math.round(1000*actual/planned)/10)+'%' : '—';
         const results=[...totals].map(([unit,{planned,actual}])=>[unit,planned,actual]);
-        group.append(badge('badge-achieved',label,'넘버원 · 생산계획 달성',
+        achieved.append(badge('badge-achieved',label,'품번별 상세',
           results.map(([unit,planned,actual])=>rate(actual,planned)+(results.length>1?' '+unit:'')).join(' · '),
           ['제품번호','생산계획','생산실적','달성률'],[
             ...plan.map(r=>[r.code,fmt.format(r.planned)+' '+r.unit,fmt.format(r.actual)+' '+r.unit,rate(r.actual,r.planned)]),
@@ -614,11 +655,31 @@ async function loadCenterBadges(day,generation) {
             Number.isFinite(r.quantity) ? fmt.format(r.quantity)+'분' : '시간 미확인']),
           [reason+' ',node('b',fmt.format(duration)+'분'),' · 확인된 비가동 시간의 ',node('b',Math.round(duration/stopTotal*100)+'%'),'를 차지했어요.']));
       }
-      if (group.childElementCount) content.append(group);
+    }
+    if (production.comparisons?.length) {
+      const lines=achieved.childElementCount;
+      const card=node('button','','brief-card badge-achieved');
+      card.type='button';
+      card.setAttribute('aria-controls',achieved.id);
+      card.setAttribute('aria-expanded','false');
+      const icon=node('span','','center-badge-icon');
+      icon.setAttribute('aria-hidden','true');
+      const info=node('span','','brief-info');
+      info.append(node('b','생산계획 달성'),node('span','워크센터별 합계 기준'));
+      const amount=node('strong',fmt.format(lines),'brief-total');
+      amount.append(node('small','개 라인'));
+      const speech=node('span',lines?'달성률 100% 이상 · 품번별 실적 보기':'달성이 확인된 라인이 없습니다.','brief-speech');
+      card.append(icon,info,amount,speech);
+      card.disabled=!lines;
+      card.onclick=()=>{
+        achieved.hidden=!achieved.hidden;
+        card.setAttribute('aria-expanded',String(!achieved.hidden));
+      };
+      pair.prepend(card);
     }
     section.replaceChildren(node('h3','워크센터 배지 · 직전 실적일 '+day),content);
     section.badgeSnapshot = snapshot;
-    section.hidden = !pair.childElementCount && content.childElementCount===2;
+    section.hidden = !pair.childElementCount;
   } catch {
     if (generation===seq) section.hidden = true;
   }
@@ -635,6 +696,7 @@ async function loadDefects(day,generation) {
     if (generation!==seq) return;
     const amounts = Object.entries(data.totals).map(([unit,count])=>fmt.format(count)+' '+unit);
     value.textContent = data.available ? amounts.join(' · ') || '등록 없음' : data.error ? '조회 실패' : '미수집';
+    formatCardUnit(value);
     detail.replaceChildren(node('p',day+' · ERP 불량내역현황','stock-range'));
     if (data.rows.length) detail.append(renderDefectCharts(data.rows,data.centerProduction));
     if (!data.rows.length) detail.append(node('p',data.error ||
@@ -1075,7 +1137,7 @@ function renderStockOverview(data) {
   clearOverview(output);
   const rows = data.rows ?? [];
   const count = status=>rows.filter(row=>row.status===status).length;
-  overviewSummary(output,[['비교 품목',rows.length+'건'],['목표 미달',count('low')+'건','shortage'],['미확인',count('unknown')+'건']]);
+  overviewSummary(output,[['비교 품목',rows.length+'건'],['목표 미달',count('low')+'건','shortage'],['비교 제외',count('unknown')+'건']]);
   output.append(node('p',data.day+' · 전체 워크센터'+(data.requestedDay ? ' · 선택일 자료가 없어 최근 저장일 표시' : ''),'overview-period'));
   if (data.error || !data.available) output.append(node('p',data.error || '저장된 목표재고 자료가 없습니다.','empty'));
   overviewBars(output,'목표재고 대비 품목 분포',[
@@ -1083,7 +1145,7 @@ function renderStockOverview(data) {
     {label:'목표 이상 · 2배 미만',value:count('normal')},
     {label:'목표의 2배 이상',value:count('high')},
     {label:'목표 0 · 재고 있음',value:count('noGoal')},
-    {label:'미확인',value:count('unknown'),tone:'muted'}
+    {label:'비교 제외',value:count('unknown'),tone:'muted'}
   ],'건');
 }
 function renderProductivityOverview(data,from,to) {
@@ -1301,7 +1363,8 @@ function renderStockTargets() {
   const count = status=>scoped.filter(row=>row.status===status).length;
   output.replaceChildren();
   summary.replaceChildren(node('p',day+' · '+activeTeam.factory+' 창고별 재고조회 목표 / 일자별 생산계획등록 사내재고','stock-range'),
-    node('p','목표의 2배 이상 '+count('high')+'건 · 목표 미달 '+count('low')+'건 · 미확인 '+count('unknown')+'건'));
+    node('p','목표의 2배 이상 '+count('high')+'건 · 목표 미달 '+count('low')+'건 · 비교 제외 '+count('unknown')+'건'));
+  if (visible.some(row=>row.goal==null)) summary.append(node('p','목표재고 자료가 없는 품목은 0으로 표시하고 비교에서 제외합니다.','stock-range'));
   if (requestedDay) summary.prepend(node('p',requestedDay+' 사내재고 자료가 없어 최근 저장일 '+day+' 자료를 표시합니다.','empty'));
   if (requestedError) summary.prepend(node('p',requestedError,'empty'));
   if (error || !available) summary.append(node('p',error || '이 기준일의 ERP 목표재고가 아직 수집되지 않았습니다.','empty'));
@@ -1323,10 +1386,11 @@ function renderStockTargets() {
   for (const row of visible.sort((a,b)=>a.centers.join().localeCompare(b.centers.join(),'ko') || a.code.localeCompare(b.code,'ko'))) {
     const tr = tbody.insertRow();
     const label = row.centers.length>1 ? '공유 · '+row.centers.map(x=>x.split(':')[0].trim()).join(' / ') : row.centers[0] || '미분류';
-    for (const text of [label,row.code,row.unit,format(row.goal),format(row.actual),row.ratio===null ? '—' : percent.format(row.ratio)]) {
+    for (const text of [label,row.code,row.unit,format(row.goal ?? 0),format(row.actual),row.ratio===null ? '—' : percent.format(row.ratio)]) {
       tr.append(node('td',text));
     }
-    tr.append(node('td',row.goal===0 && row.actual===0 ? '목표 일치' : statusLabels[row.status],'target-'+row.status));
+    const status = row.goal==null ? '목표 자료 없음' : row.goal===0 && row.actual===0 ? '목표 일치' : statusLabels[row.status];
+    tr.append(node('td',status,'target-'+row.status));
   }
   output.append(table);
 }
@@ -1429,6 +1493,7 @@ async function loadComponentStock(day) {
   const unknown = result.rows.filter(row=>!Number.isFinite(row.shortage)).length;
   const value = byId('component-stock-value');
   value.classList.toggle('has-shortage',shortages>0);
+  value.classList.toggle('is-clear',!shortages && !result.error && !!result.savedAt && !unknown);
   value.textContent = shortages ? '부족 '+fmt.format(shortages)+'건' : result.error ? '조회 실패' :
     !result.savedAt ? '수집 대기' : unknown ? '부족 미확인' : '부족 없음';
   renderComponentStock();
@@ -1455,7 +1520,7 @@ function renderLiveArrival() {
   const rows = all.filter(row=>(!selectedCenter || row.products.some(product=>product.centers.includes(selectedCenter))) &&
     (!query || [row.code,row.name,...row.products.map(product=>product.code)].some(value=>value?.toUpperCase().includes(query))));
   const found = rows.filter(row=>row.status==='found').length;
-  byId('arrival-live-summary').textContent=day+' · 실제 부족 '+rows.length+'건 · 당일 명세서 확인 '+found+'건 · 구매납품품목조회 확인 결과';
+  byId('arrival-live-summary').textContent=day+' · 실제 부족 '+rows.length+'건 · 당일 명세서 확인 '+found+'건 · 납품 조회 결과';
   for (const row of rows) {
     const tr=node('tr',''); const part=node('td','');
     part.append(node('strong',row.code),node('small',row.name));
@@ -1465,23 +1530,26 @@ function renderLiveArrival() {
     const suppliers=[...new Set(row.deliveries.map(item=>item.supplier))];
     tr.append(node('td',suppliers.join(' / ') || (row.suppliers ?? []).map(item=>item.supplier).join(' / ') || '미확인'));
     const statement=node('td','');
-    if(row.status==='found' && row.statementQuantity!==null) {
-      statement.append(node('strong',fmt.format(row.statementQuantity)+(row.unit==='EA'?'개':' '+row.unit)+' 입고예정','arrival-live-quantity'));
+    if(row.status==='found') {
+      const amount=(n,label,cls='')=>statement.append(node('strong',fmt.format(n)+' '+row.unit+' '+label,'arrival-live-quantity '+cls));
+      if(row.receivedQuantity>0) amount(row.receivedQuantity,'입고완료','received');
+      if(row.statementQuantity>0) amount(row.statementQuantity,'입고예정');
+      if(row.uncertain || !(row.receivedQuantity || row.statementQuantity)) statement.append(node('small','입고수량 확인 필요'));
     }
     const labels={found:'당일 명세서 확인','not-found':'당일 조회 결과 없음','not-checked':'아직 조회하지 않음',error:'조회 확인 실패'};
     if(row.status!=='found') statement.append(node('span',labels[row.status],'arrival-demo-unconfirmed'));
     const statementDetails=node('details','','arrival-live-details');
     statementDetails.append(node('summary','상세보기'),node('small',labels[row.status]));
     for(const item of row.deliveries) {
-      statementDetails.append(node('small','납품번호 '+item.deliveryNo),node('small',fmt.format(item.quantity)+' '+item.unit+' · '+item.receiptStatus));
+      statementDetails.append(node('small',item.supplier+' · 납품번호 '+item.deliveryNo),node('small',fmt.format(item.quantity)+' '+item.unit+' · '+item.receiptStatus));
     }
     if(row.checkedAt) statementDetails.append(node('small','확인 '+dateTime.format(new Date(row.checkedAt))));
     if(row.message) statementDetails.append(node('small',row.message));
     statement.append(statementDetails);
-    if(row.statementQuantity!==null && row.statementQuantity<row.shortage) statement.append(node('small','부족수량보다 '+fmt.format(row.shortage-row.statementQuantity)+' '+row.unit+' 적음','arrival-demo-remaining'));
     const time=node('td','','arrival-demo-time');
     if(row.status!=='found') {time.classList.add('arrival-demo-time-unknown');time.append(node('strong','입고 판단 보류'),node('small','당일 납품 확인 필요'));}
-    for(const supplier of suppliers) {
+    if(row.status==='found' && !row.pendingSuppliers.length) time.append(node('strong','—'));
+    for(const supplier of row.pendingSuppliers) {
       const saved=supplierArrivalTimes[supplier];
       const value=typeof saved==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved) ? saved : '';
       if(value) {const [h,m]=value.split(':').map(Number);time.append(node('strong',(h<12?'오전 ':'오후 ')+(h%12 || 12)+':'+String(m).padStart(2,'0')+'경'),node('small','업체별 평소 입고시간 기준'));}
@@ -1489,7 +1557,7 @@ function renderLiveArrival() {
       if(suppliers.length>1) time.append(node('small',supplier));
     }
     tr.append(statement,time);
-    ['외주품번 / 품목명','필요수량','재고수량','부족수량','업체','입고예정수량','입고예정시간'].forEach((label,index)=>{tr.cells[index].dataset.label=label;});
+    ['외주품번 / 품목명','필요수량','재고수량','부족수량','업체','입고현황','입고예정시간'].forEach((label,index)=>{tr.cells[index].dataset.label=label;});
     output.append(tr);
   }
   if(!rows.length) {const td=output.insertRow().insertCell();td.colSpan=7;td.textContent=componentStockResult.error || '선택 조건에 확인된 부족 외주품이 없습니다.';}

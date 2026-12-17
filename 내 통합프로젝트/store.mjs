@@ -25,7 +25,8 @@ export function workCenterCode(label) {
 }
 
 export class Store {
-  constructor(path) {
+  constructor(path, mapSnapshot = null) {
+    this.mapSnapshot = mapSnapshot;
     this.db = new DatabaseSync(path);
     this.db.exec(`
       PRAGMA busy_timeout = 5000;
@@ -133,7 +134,11 @@ export class Store {
     const latest = this.db.prepare('SELECT day, updated, count FROM snapshots ORDER BY day DESC LIMIT 1').get();
     const attempt = this.db.prepare('SELECT day, updated, status, message FROM attempts').get();
     const snapshots = this.db.prepare('SELECT day, updated, count, payload FROM snapshots WHERE day BETWEEN ? AND ? ORDER BY day').all(from,to);
-    const rows = snapshots.flatMap(snapshot => JSON.parse(snapshot.payload).map(row => ({day:snapshot.day,...row})))
+    const rows = snapshots.flatMap(snapshot => {
+      const raw = JSON.parse(snapshot.payload);
+      const items = this.mapSnapshot ? this.mapSnapshot(snapshot.day,raw) : raw;
+      return items.map(row => ({day:snapshot.day,...row}));
+    })
       .filter(row => [row.code,row.name,row.model,...rowWorkCenters(row)].join(' ').toLocaleLowerCase().includes(item.toLocaleLowerCase()));
     return {latest, attempt, rows, days:snapshots.map(({day,updated,count}) => ({day,updated,count}))};
   }

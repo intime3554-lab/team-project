@@ -6,3 +6,25 @@ export const teams = Object.freeze([
 export const defaultTeam = teams[0];
 export const findTeam = id=>teams.find(team=>team.id===id);
 export const teamLabel = team=>team.factory+' 생산'+team.number+'반';
+
+// Each input is a single team's production snapshot for one work day.
+export function productionUnits(teamId, day, rows) {
+  if (teamId !== 'dangjin-4' || !day) return rows;
+  const units = new Map();
+  const unitOf = row => {
+    const unit = String(row.unit ?? '').trim();
+    return unit === '단위 미표시' ? '' : unit;
+  };
+  for (const row of rows) {
+    if (!row.code?.trim() || (row.day && row.day !== day)) continue;
+    const unit = unitOf(row);
+    if (!unit) continue;
+    if (!units.has(row.code)) units.set(row.code,new Set());
+    units.get(row.code).add(unit);
+  }
+  return rows.map(row => {
+    const known = units.get(row.code);
+    if ((row.day && row.day !== day) || unitOf(row) || known?.size !== 1 || !known.has('EA')) return row;
+    return {...row,unit:'EA',unitInferred:true};
+  });
+}

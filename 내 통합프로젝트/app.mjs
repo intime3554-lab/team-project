@@ -1,4 +1,5 @@
 import {allocateEs100Stock,verifiedComponentStock} from './stock-adjustments.mjs';
+import {productionUnits} from './production-units.mjs';
 import http from 'node:http';
 import { execFile,spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -107,7 +108,8 @@ const assets = new Map([
 async function createDashboard(team) {
   const runtime = team===defaultTeam ? runtimeRoot : join(runtimeRoot,'teams',team.id);
   await mkdir(runtime,{recursive:true});
-  const store = team===defaultTeam ? erpLock : new Store(join(runtime,'production.sqlite'));
+  const store = team===defaultTeam ? erpLock : new Store(join(runtime,'production.sqlite'),
+    (day,rows)=>productionUnits(team.id,day,rows));
   const stockHistory = new Store(join(runtime,'historical-in-house-stock.sqlite'));
   const stockByCenterHistory = new Store(join(runtime,'historical-in-house-stock-by-center.sqlite'));
   const stockTargets = new Store(join(runtime,'warehouse-stock-targets.sqlite'));
