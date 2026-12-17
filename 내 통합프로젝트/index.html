@@ -27,20 +27,22 @@
 </header>
 <div class="wooshin-intro" id="wooshin-intro">
   <svg class="campus-view" viewBox="0 0 1400 116" preserveAspectRatio="none" aria-hidden="true">
-    <g id="campus-wing" fill="currentColor">
-      <path opacity=".11" d="M0 54Q130 14 320 72T700 74V116H0Z"/>
-      <path opacity=".15" d="M0 90Q180 34 420 88L700 108V116H0Z"/>
-      <g transform="translate(40 12) scale(.8 .85)">
-        <path d="M0 99V58h64V27h14v31h8V40h12v18h30l47-21v21l47-21v21l47-21v21h65v-9h56v18h59v32" fill-opacity=".06" stroke="currentColor" stroke-opacity=".39"/>
-        <path d="M12 76H302M343 79h38" stroke="currentColor" stroke-width="7" stroke-dasharray="14 8" opacity=".32"/>
-      </g>
-      <g opacity=".46">
-        <path d="M32 90V72M318 90V72M342 90V72" stroke="currentColor"/>
-        <ellipse cx="32" cy="66" rx="9" ry="21"/><ellipse cx="318" cy="72" rx="9" ry="14"/>
-        <ellipse cx="342" cy="65" rx="9" ry="21"/>
-      </g>
-    </g>
-    <use href="#campus-wing" transform="translate(1400 0) scale(-1 1)"/>
+    <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#e6f6f5"/><stop offset="1" stop-color="#fffef2"/></linearGradient>
+    <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#f9ffff"/><stop offset="1" stop-color="#b5d9d6"/></linearGradient>
+    <pattern id="glass" width="13" height="12" patternUnits="userSpaceOnUse"><rect width="11" height="10" rx="1" fill="#619e9f"/><path d="M0 1H11L0 8" fill="#8fc4be"/></pattern>
+    <g id="tree"><path d="M0 0V-24" stroke="#448e80" stroke-width="2"/><ellipse cy="-27" rx="9" ry="19" fill="#73b89e"/><path d="M0 -46A9 19 0 0 0 0 -8" fill="#4b998a"/></g>
+    <g id="plant"><path d="M0 84V55L40 34V55L80 34V55L120 34V84" fill="url(#wall)" stroke="#8abcb9"/><path d="M0 56L40 35M40 56L80 35M80 56L120 35" stroke="#508e91" stroke-width="3"/><rect y="60" width="120" height="12" fill="url(#glass)"/><path d="M120 34l22 12v38h-22" fill="#88b4b5"/></g></defs>
+    <rect width="1400" height="116" fill="url(#sky)"/>
+    <g id="land"><path d="M0 32Q92 5 177 47T336 47T545 81L700 92V116H0" fill="#d3ebe4"/><path d="M0 66Q130 24 247 67T450 70L700 95V116H0" fill="#bcdfd4"/>
+    <path d="M28 22h45m238 1h42m-25-6h11" stroke="white" stroke-width="4" stroke-linecap="round"/>
+    <path d="M0 85h700" stroke="#a8cfc4" stroke-width="8"/>
+    <use href="#plant" x="12"/><rect x="150" y="27" width="80" height="57" fill="url(#wall)"/><path d="M147 27h86" stroke="#49888e" stroke-width="4"/><path d="M230 27l20 8V84h-20" fill="#84b5b4"/><rect x="156" y="48" width="68" height="30" fill="url(#glass)"/><text x="190" y="42" text-anchor="middle" font-family="Arial" font-weight="900" font-size="10" letter-spacing="1" fill="#277673">WOOSHIN</text>
+    <use href="#tree" x="23" y="86"/><use href="#tree" x="137" y="85"/><use href="#tree" x="260" y="85"/><use href="#tree" transform="translate(279 85) scale(.78)"/><use href="#tree" transform="translate(361 85) scale(.55)"/>
+    <path d="M0 82q52-8 89 0t100 1t109-4t131 8H0" fill="#6aa995"/></g>
+    <use href="#land" transform="translate(1400 0) scale(-1 1)"/><rect x="1173" y="31" width="76" height="16" fill="#e5f4f3"/><path d="M1184 39h54" stroke="#73aaa8" stroke-width="5" stroke-dasharray="6 3"/>
+    <path d="M0 87H1400V116H0" fill="#c2e1d7"/><path d="M0 90H1400V105H0" fill="#e6f2ed"/><path d="M0 99H1400" stroke="white" stroke-width="2" stroke-dasharray="24 16"/>
+    <path d="M0 94Q104 86 221 108L422 116H0M1400 94Q1296 86 1179 108L978 116H1400" fill="#82bfaa"/>
   </svg>
   <p class="wooshin-checking" hidden>ERP 자료 확인 중…</p>
   <p class="wooshin-slogan">제조혁신을 위한 미래의 발걸음, 생산현장</p>

@@ -1495,3 +1495,32 @@ main #quick-summary article h2{justify-content:center}
  main #quick-summary{grid-template-columns:repeat(6,minmax(115px,1fr))!important;overflow-x:auto}
  main>.panel{padding:12px!important}
 }
+
+/* WSPF 2.1 — campus, filters and work center detail */
+#wooshin-intro .wooshin-slogan{padding-bottom:12px}
+#wooshin-intro .campus-view{opacity:.89}
+#filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+#filters label,.query-toolbar label{font-weight:590;color:#426566}
+main #filters :is(input,select),main #erp-day{background-color:#f7fafa!important;box-shadow:none!important;border:1px solid #d6e3e3!important;border-radius:9px!important;font-size:14px!important;height:40px!important}
+main #filters input{padding-left:36px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23537b7a' stroke-width='2'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='M15 15l6 6'/%3E%3C/svg%3E")!important;background-size:17px!important;background-repeat:no-repeat!important;background-position:12px center!important}
+main #filters button,main #refresh{border-radius:9px!important;height:40px!important;padding-inline:21px!important;font-size:15px!important}
+main #filters :is(input,select):focus{outline:2px solid #198779!important}
+main .query-toolbar, main .query-toolbar label{background:none!important}
+main .section-heading:has(#history){padding:0 0 14px;margin-bottom:0;align-items:center}
+main #center-badges{padding:0!important;margin-top:6px!important}
+#detail-scroll table{font-variant-numeric:tabular-nums}
+#detail-scroll table thead th{background:#e9f2f1!important;color:#2d5559!important;padding:10px 7px!important;font-size:14px!important}
+#detail-scroll table thead th:nth-child(n+11){background:#d9ede7!important;color:#105b56!important}
+#detail-scroll table tbody tr.work-center-group td{padding:6px 12px!important;background:#e3efee!important;border:0!important}
+#detail-scroll .work-center-name{display:flex;align-items:center;gap:10px;font-size:14px;color:#194c50}
+.work-center-name b{font-size:13px;letter-spacing:.04em;background:#226568;color:white;padding:3px 8px;border-radius:5px}
+#detail-scroll table tbody tr:not(.work-center-group) td{height:36px!important;padding-block:5px!important;font-size:14px!important;border-bottom:1px solid #e8eeee!important}
+#detail-scroll table tbody tr.column-total td{background:#f5f9f8!important;height:32px!important;font-size:13px!important;color:#436a6b!important}
+#detail-scroll table tbody .column-total .subtotal-metric{font-size:13px!important;font-weight:660;text-decoration:none!important;min-height:0!important;padding:0!important}
+#detail-scroll table tbody .column-total .subtotal-metric:hover{text-decoration:underline!important}
+#detail-scroll table tbody tr:not(.work-center-group,.shortage-row) td:nth-child(11){color:#10665d;font-weight:750;background:#f0faf6}
+#detail-scroll #rows tr td.zero,#detail-scroll #rows tr td.zero button{color:#74898b!important;font-weight:450!important}
+#detail-scroll #rows tr:not(.column-total) td:nth-child(3){font-weight:640}
+#detail-scroll #rows tr td:nth-child(4){color:#567072}
+#detail-scroll table tr:not(.work-center-group) :is(td,th){border-left-color:#dce8e7!important}
+#day-context{margin:0 20px 0 0!important}#center-note{font-size:13px!important}

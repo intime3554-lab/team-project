@@ -257,7 +257,10 @@ async function load({background=false} = {}) {
         const title = node('td','');
         title.colSpan = columns;
         const summary = node('div','','work-center-group-label');
-        summary.append(node('span',label,'work-center-name'));
+        const name = node('span',label,'work-center-name');
+        const parts = label.match(/^(\S+)\s+:\s+(.+)$/);
+        if (parts) name.replaceChildren(node('b',parts[1]),parts[2]);
+        summary.append(name);
 
         title.append(summary);
         heading.append(title);
@@ -299,6 +302,9 @@ async function load({background=false} = {}) {
         rendered.push(...columnTotalRows(items.filter(row=>row.day===totalDay),data.metric,label,totalDay!==selectedDay));
       }
       table.replaceChildren(...rendered);
+      for (const cell of table.querySelectorAll('td.number')) {
+        if (cell.textContent.trim()==='0') cell.classList.add('zero');
+      }
       byId('totals-footer').replaceChildren(...(mode==='all' ? columnTotalRows(visible,data.metric) : []));
       if (!visible.length) {
         const tr = node('tr','');
