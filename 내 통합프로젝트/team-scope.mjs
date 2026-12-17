@@ -28,3 +28,18 @@ export function productionUnits(teamId, day, rows) {
     return {...row,unit:'EA',unitInferred:true};
   });
 }
+
+export function keepDefectRecord({type, reason}) {
+  const label = String(type?.trim() || reason?.split('·', 1)[0] || '')
+    .normalize('NFKC').toLowerCase().replace(/[\s.]+/g, '');
+  return !/^(?:탑&?앤드|양산(?:trial|트라이얼))(?:불량)?$/.test(label);
+}
+
+// Older running servers can still return unfiltered snapshots.
+export function scopedDefects(report) {
+  const rows=report.rows.filter(keepDefectRecord);
+  if(rows.length===report.rows.length) return report;
+  const sums=new Map();
+  for(const {unit,quantity} of rows) sums.set(unit,(sums.get(unit) ?? 0)+quantity);
+  return {...report,rows,totals:Object.fromEntries(sums)};
+}

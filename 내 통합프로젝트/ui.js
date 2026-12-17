@@ -1,4 +1,4 @@
-import {teams,defaultTeam,findTeam,teamLabel,productionUnits} from '/team-scope.mjs';
+import {teams,defaultTeam,findTeam,teamLabel,productionUnits,scopedDefects} from '/team-scope.mjs';
 import {arrivalGuide} from '/arrival-guide.mjs';
 
 const activeTeam = findTeam(new URLSearchParams(location.search).get('team')) ?? defaultTeam;
@@ -518,7 +518,8 @@ async function loadCenterBadges(day,generation) {
     const responses = await Promise.all(['/api/production-gaps','/api/defects']
       .map(path=>teamFetch(path+'?'+query)));
     if (responses.some(response=>!response.ok)) throw new Error('워크센터 배지 조회 실패');
-    const [production,defects] = await Promise.all(responses.map(response=>response.json()));
+    const [production,rawDefects] = await Promise.all(responses.map(response=>response.json()));
+    const defects = scopedDefects(rawDefects);
     if (generation!==seq) return;
     const snapshot = JSON.stringify([day,production.comparisons,production.downtime,defects.rows]);
     if (section.badgeSnapshot===snapshot && !section.hidden) return;
@@ -698,10 +699,10 @@ async function loadDefects(day,generation) {
   try {
     const response = await teamFetch('/api/defects?'+new URLSearchParams({day}));
     if (!response.ok) throw new Error('불량 내역을 조회할 수 없습니다.');
-    const data = await response.json();
+    const data = scopedDefects(await response.json());
     if (generation!==seq) return;
     const amounts = Object.entries(data.totals).map(([unit,count])=>fmt.format(count)+' '+unit);
-    value.textContent = data.available ? amounts.join(' · ') || '집계 대상 0건' : data.error ? '조회 실패' : '미수집';
+    value.textContent = data.available ? amounts.join(' · ') || '등록 없음' : data.error ? '조회 실패' : '미수집';
     formatCardUnit(value);
     detail.replaceChildren(node('p',day+' · ERP 불량내역현황 · 탑&앤드 불량 및 양산 Trial 제외','stock-range'));
     if (data.rows.length) detail.append(renderDefectCharts(data.rows,data.centerProduction));
