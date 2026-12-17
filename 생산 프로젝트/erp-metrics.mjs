@@ -1,3 +1,4 @@
+import {keepDefectRecord} from './defect-filter.mjs';
 import {erpScope} from './erp-scope.mjs';
 import { selectProductionDepartment } from './ksystem.mjs';
 import { planRows, calculatedBalance, fillOpeningFromStock, nextDayRequirements } from './delivery-balance.mjs';
@@ -360,7 +361,7 @@ export async function collectDefects(page,day,production) {
       Math.abs(rows.reduce((sum,row)=>sum+row.quantity,0)-totals[0])>0.005)) {
     throw new Error('ERP 불량 화면의 합계와 상세 수량이 일치하지 않습니다.');
   }
-  return rows;
+  return rows.filter(keepDefectRecord);
 }
 
 export function productivityByCenter(table) {
