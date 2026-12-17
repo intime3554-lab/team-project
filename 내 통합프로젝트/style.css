@@ -1413,7 +1413,14 @@ main button:not(.subtotal-metric):disabled{opacity:.55;cursor:not-allowed}
 body{background:#f2f6f6!important;color:#19393f}
 body main{padding:0 2vw 40px!important;margin:0 0 0 58px!important;width:auto!important;max-width:none!important}
 #quick-nav,#quick-nav-toggle{background:#103d44!important;color:white!important;border:0!important;width:58px!important;left:0!important}
-#quick-nav a,#quick-nav button{color:#c8e3df!important;margin:5px auto}
+/* Keep icon centers at 29px throughout the sidebar transition. */
+#quick-nav{padding-inline:7px;scrollbar-width:none}
+#quick-nav-toggle{top:22px;padding:0;place-items:center}
+#quick-nav nav a,#quick-nav .quick-nav-account #login{
+  color:#c8e3df!important;margin:5px 0;width:100%;height:44px;
+  padding:0 12px;justify-content:flex-start;gap:14px;overflow:hidden
+}
+#quick-nav .quick-nav-account{border-color:#ffffff40}
 #quick-nav a[aria-current]{background:#286068!important;color:white!important}
 main header.blueprint-header{background:linear-gradient(102deg,#fff 40%,#f4fbfa)!important;margin:0 -2vw!important;padding:0 3vw!important;height:168px!important;min-height:0!important;border:0!important;grid-template-columns:1.08fr 1fr!important;align-items:center!important}
 .blueprint-header>div:first-child{display:flex!important;flex-direction:column;align-items:start;justify-content:center;gap:9px;height:auto!important}
@@ -1470,7 +1477,7 @@ main .product-heading{margin-top:16px!important}
 #quick-nav[data-expanded=true]{width:min(260px,85vw)!important}
 #quick-nav-title{color:white}
 #quick-nav :is(a,button):hover,#quick-nav-toggle:hover{background:#286068!important}
-#quick-nav .quick-nav-heading{padding-left:60px}
+#quick-nav .quick-nav-heading{padding-left:51px;height:52px;min-height:52px;flex:none}
 main #quick-summary article:has(#component-stock-value.has-shortage){background:#fff4f3!important}
 main #quick-summary article .multiple-units{font-size:16px!important;flex-wrap:wrap}
 main #quick-summary article h2{justify-content:center}
