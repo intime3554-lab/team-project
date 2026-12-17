@@ -89,7 +89,7 @@
     <label>재고 워크센터<select id="stock-target-center"><option value="">전체</option></select></label>
     <label>재고 비교 상태<select id="stock-target-filter">
       <option value="all">전체</option><option value="high">목표의 2배 이상</option>
-      <option value="low">목표 미달</option><option value="noGoal">목표 0·재고 있음</option><option value="unknown">목표 또는 재고 미확인</option>
+      <option value="low">목표 미달</option><option value="noGoal">목표 0·재고 있음</option><option value="unknown">비교 제외 · 목표 또는 재고 자료 없음</option>
     </select></label>
   </div>
   <div id="stock-target-summary" aria-live="polite"></div>
@@ -125,8 +125,8 @@
   <section class="detail-body" tabindex="0" aria-label="외주품 재고 내역">
     <section id="component-arrival-live" class="component-arrival-demo" aria-label="실제 부족 부품 입고예정 안내">
       <div class="arrival-demo-heading"><h3>부족 외주품 입고예정 안내</h3><p id="arrival-live-summary"></p></div>
-      <div class="arrival-live-table-wrap"><table class="arrival-live-table" aria-label="실제 부족 외주품과 구매납품 조회 확인 결과"><thead><tr><th>외주품번 / 품목명</th><th class="number">필요수량</th><th class="number">재고수량</th><th class="number">부족수량</th><th>업체</th><th>입고예정수량</th><th>입고예정시간</th></tr></thead><tbody id="arrival-live-rows"></tbody></table></div>
-      <p class="arrival-demo-note">구매납품품목조회에서 당일 납품일과 품번으로 확인한 결과입니다. 확인일이 다른 자료는 재사용하지 않습니다. 입고예정시간은 업체별 평소 입고시간 기준이며 실제 입고 완료나 확정 도착시간을 뜻하지 않습니다.</p>
+      <div class="arrival-live-table-wrap"><table class="arrival-live-table" aria-label="실제 부족 외주품과 납품 조회 확인 결과"><thead><tr><th>외주품번 / 품목명</th><th class="number">필요수량</th><th class="number">재고수량</th><th class="number">부족수량</th><th>업체</th><th>입고현황</th><th>입고예정시간</th></tr></thead><tbody id="arrival-live-rows"></tbody></table></div>
+      <p class="arrival-demo-note">당일 품번별 납품 내역입니다. 입고완료 수량은 입고예정에서 제외합니다. 확인일이 다른 자료는 재사용하지 않습니다. 입고예정시간은 업체별 평소 입고시간 기준이며 실제 입고 완료나 확정 도착시간을 뜻하지 않습니다.</p>
       <details class="arrival-demo-settings"><summary>업체별 평소 입고시간 설정 · 이 PC</summary><p>현황판의 이 PC에만 보관합니다. ERP에는 등록·수정·저장하지 않습니다.</p><div id="arrival-live-setting-fields" class="arrival-demo-setting-fields"></div><button id="arrival-live-apply" type="button">시간 설정 적용 · 이 PC</button><p id="arrival-live-setting-status" role="status"></p></details>
     </section>
     <section id="component-arrival-demo" class="component-arrival-demo" aria-label="입고예정 안내 예시">

@@ -149,7 +149,7 @@ async function program(page,def) {
     if (await tab.count() !== 1) throw new Error('ERP 열린 화면 탭 확인 필요: '+def.name);
     // The internal screen may be open but hidden behind another ERP tab.
     await page.locator('#TopOpenPageList').getByText(def.name,{exact:true}).click({timeout});
-    if(def.id==='501586') {
+    if(def.id==='501586' || def.id==='501631') {
       const frame=page.frameLocator(`iframe[id="${def.id}_iframe"]`);
       await page.locator('#divOpenPageLoading').waitFor({state:'hidden',timeout});
       return frame;

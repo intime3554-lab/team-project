@@ -3,6 +3,22 @@ import {inspectReport} from './erp-metrics.mjs';
 
 // This adapter opens a query screen, fills search conditions and clicks only 조회.
 const report={name:'구매납품품목조회',id:'501586',grid:'#SS_c',factory:'#cmbBizUnit_ul'};
+const external={...report,name:'외주납품품목조회',id:'501631'};
+function externalDeliveries(table,day,code,unit,factory) {
+  const names={'외주거래처':'구매거래처','외주납품번호':'납품번호','외주납품일':'납품일','외주품번호':'품번','납품단위':'단위'};
+  const columns=table.columns.map(({label})=>({label:names[label] ?? label}));
+  // Factory is scoped by the required selector. Some grids omit the item unit.
+  const defaults=[];
+  for(const [label,value] of [['사업단위',factory],['단위',unit]]) {
+    if(columns.some(c=>c.label===label)) continue;
+    if(!value) throw new Error(label+' 확인 필요');
+    columns.push({label});
+    defaults.push(value);
+  }
+  const rows=table.rows.filter(row=>row.some(x=>x!=='' && x!=null && x!==false)).map(row=>[...row,...defaults]);
+  return purchaseDeliveries({columns,rows},day,code,unit,factory);
+}
+
 export function purchaseDeliveries(table,day,code,unit,factory) {
   const col=label=>{
     const labels=label==='입고여부'?['입고여부','입고상태','진행상태']:[label];
@@ -32,13 +48,15 @@ export async function collectPurchaseArrivals(page,day,components,{query=inspect
   const shortages=[...new Map(components.filter(row=>row.shortage>0).map(row=>[row.code,row])).values()];
   for(const part of shortages) {
     const checkedAt=new Date().toISOString();
+    const osp=erpScope().id==='dangjin-2' && part.code.startsWith('H');
+    const source=osp?external:report;
     try {
-      const table=await query(page,report,{dates:[['#datDelvDateFr_dat',day],['#datDelvDateTo_dat',day]],textFields:[['#txtItemNo_txt',part.code]]},{empty:true,existingRows:true});
-      const deliveries=purchaseDeliveries(table,day,part.code,part.unit,erpScope().factory);
-      items.push({code:part.code,status:deliveries.length?'found':'not-found',checkedAt,deliveries});
+      const table=await query(page,source,{dates:[[osp?'#datDelvDate_dat':'#datDelvDateFr_dat',day],['#datDelvDateTo_dat',day]],textFields:[[osp?'#txtOSPAssyNo_txt':'#txtItemNo_txt',part.code]]},{empty:true,existingRows:true});
+      const deliveries=(osp?externalDeliveries:purchaseDeliveries)(table,day,part.code,part.unit,erpScope().factory);
+      items.push({source:source.name,code:part.code,status:deliveries.length?'found':'not-found',checkedAt,deliveries});
     } catch(error) {
-      items.push({code:part.code,status:'error',checkedAt,deliveries:[],message:error.message.split('\n')[0]});
+      items.push({source:source.name,code:part.code,status:'error',checkedAt,deliveries:[],message:error.message.split('\n')[0]});
     }
   }
-  return {day,team:erpScope().id,source:report.name,items};
+  return {day,team:erpScope().id,source:[...new Set(items.map(item=>item.source))].join(' / ') || report.name,items};
 }

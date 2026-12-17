@@ -39,3 +39,28 @@ test('normalizes ERP receipt checkboxes without treating received quantity as pe
     assert.equal(purchaseDeliveries({columns,rows:[changed]},day,'PART','EA','당진공장')[0].receiptStatus,expected);
   }
 });
+
+import {withErpScope} from './erp-scope.mjs';
+test('team 2 routes H only to external and separates mixed receipts',async()=>{
+  const team='dangjin-2';
+  const rows=['H001','PART'].map(code=>({code,unit:'EA',shortage:10}));
+  const calls=[];
+  const query=async(_,def,filters)=>{
+    calls.push([def.id,filters.textFields[0][0]]);
+    if(def.id==='501586') return table;
+    return {columns:['외주납품번호','외주납품일','외주거래처','진행상태','외주품번호','납품수량'].map(label=>({label})),
+      rows:[['D1',day,'A','입고완료','H001','500.00'],['D2',day,'B','미입고','H001','300']]};
+  };
+  const result=await withErpScope({id:team,factory:'당진공장'},()=>collectPurchaseArrivals(null,day,rows,{query}));
+  assert.deepEqual(calls,[['501631','#txtOSPAssyNo_txt'],['501586','#txtItemNo_txt']]);
+  const [external,purchase]=arrivalGuide({rows},result,day,team);
+  assert.equal(external.receivedQuantity,500);
+  assert.equal(external.statementQuantity,300);
+  assert.deepEqual(external.pendingSuppliers,['B']);
+  assert.equal(purchase.statementQuantity,1000);
+});
+test('ordinary received purchases show quantity without ETA',()=>{
+  const item={code:'PART',status:'found',deliveries:[{...purchaseDeliveries(table,day,'PART','EA','당진공장')[0],receiptStatus:'입고완료'}]};
+  const [part]=arrivalGuide({rows:[{code:'PART',unit:'EA',shortage:50}]},{day,team:'dangjin-1',items:[item]},day,'dangjin-1');
+  assert.deepEqual([part.receivedQuantity,part.statementQuantity,part.pendingSuppliers],[1000,0,[]]);
+});
