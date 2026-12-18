@@ -15,6 +15,7 @@ import {teams,defaultTeam,findTeam,teamLabel} from './team-scope.mjs';
 import {withErpScope} from './erp-scope.mjs';
 import {nextDayRequirements} from './delivery-balance.mjs';
 import {collectPurchaseArrivals} from './purchase-arrivals.mjs';
+import {collectDowntime} from './erp-metrics.mjs';
 
 const base = import.meta.dirname;
 const runtimeRoot = process.env.DANGJIN_DATA_DIR ?? join(process.env.LOCALAPPDATA ?? base,'DangjinProduction');
@@ -86,6 +87,15 @@ async function getErpContext() {
     if (signedInContext===context) signedInContext = undefined;
   });
   return context;
+}
+
+async function openErpLoginPage(context,url) {
+  const page=await erpPage(context,url);
+  await page.bringToFront();
+  if (page.url()==='about:blank') {
+    await page.goto(url,{waitUntil:'domcontentloaded',timeout:25000});
+  }
+  return page;
 }
 
 const assets = new Map([
@@ -260,12 +270,46 @@ async function createDashboard(team) {
     }
   }
 
+  function planDowntimeDays(from,to) {
+    const dailyCenters=new Map();
+    const knownCenters=new Map();
+    const sources=[store,registeredProduction,productivity,downtime];
+    for (const source of sources) {
+      for (const {day,workCenter} of source.report('0001-01-01','9999-12-31').rows) {
+        if (!workCenter) continue;
+        const code=workCenterCode(workCenter);
+        knownCenters.set(code,workCenter);
+        if (day<from || day>to || source===downtime) continue;
+        if (!dailyCenters.has(day)) dailyCenters.set(day,new Map());
+        dailyCenters.get(day).set(code,workCenter);
+      }
+    }
+    return day=>{
+      const previous=downtime.report(day,day).rows;
+      const covered=new Set(previous.filter(row=>row.coverage && row.workCenter)
+        .map(row=>workCenterCode(row.workCenter)));
+      const expected=new Map(dailyCenters.get(day) ?? knownCenters);
+      for (const row of previous) if (row.workCenter) expected.set(workCenterCode(row.workCenter),row.workCenter);
+      return {previous, known:expected.size>0,
+        centers:[...expected].filter(([code])=>!covered.has(code)).map(([,label])=>label)};
+    };
+  }
+
+  async function refreshDowntimeDay(page,day,{previous,centers}) {
+    return withErpScope(team,async()=>{
+      const {rows,checked,failures}=await collectDowntime(page,day,centers);
+      if (!checked.length) return {saved:false,message:failures[0] || '비가동 조회 실패'};
+      const refreshed=new Set(checked.map(workCenterCode));
+      const retained=previous.filter(row=>!row.workCenter || !refreshed.has(workCenterCode(row.workCenter)));
+      downtime.success(day,[...retained,...rows,...checked.map(workCenter=>({workCenter,coverage:true}))],
+        failures.length ? '일부 워크센터 조회 미확인 ('+failures.length+'곳)' : '');
+      return {saved:true,message:failures.length ? '일부 워크센터 조회 미확인 ('+failures.length+'곳)' : ''};
+    });
+  }
+
   async function login() {
     if (openingLogin) return {status:'busy',message:'ERP 로그인 창을 여는 중입니다.'};
-    if (signedInContext) {
-      await signedInContext.pages()[0]?.bringToFront();
-      return {status:'ok',message:'전용 Chrome에서 ERP에 로그인한 뒤 창을 열어 두세요.'};
-    }
+
     const token = process.pid + ':' + randomUUID();
     if (!erpLock.claim(token)) return {status:'busy',message:'갱신이 실행 중입니다.'};
     openingLogin = true;
@@ -273,8 +317,7 @@ async function createDashboard(team) {
     try {
       const config = await readJson(configPath);
       context = await getErpContext();
-      const page = await erpPage(context,config.url);
-      if(!await page.locator('#btnDashboard').isVisible()) await page.goto(config.url,{waitUntil:'domcontentloaded',timeout:25000});
+      await openErpLoginPage(context,config.url);
       return {status:'ok',message:'전용 Chrome에서 ERP에 로그인한 뒤 창을 열어 두세요.'};
     } catch (error) {
       await context?.close().catch(() => {});
@@ -561,6 +604,30 @@ async function createDashboard(team) {
       return send(res,200,{...result,daily,totals:aggregate(result.rows),from,to,metric,summaries,
         workCenters,priorDay,historicalStockRows,centerStock,targetStock,defaultRefreshDay:day});
     }
+    if (url.pathname==='/api/maintenance-range') {
+      if (req.method==='GET') return send(res,200,maintenanceRange ?? {status:'idle'});
+      if (req.method!=='POST' || req.headers.origin!==origin || req.headers['x-dashboard-action']!=='1') {
+        return send(res,403,{});
+      }
+      if (url.searchParams.get('cancel')==='1') {
+        if (maintenanceRange?.status==='running') maintenanceRange.cancel=true;
+        return send(res,200,maintenanceRange ?? {status:'idle'});
+      }
+      const from=url.searchParams.get('from'),to=url.searchParams.get('to');
+      if (!isCalendarDay(from) || !isCalendarDay(to) || from>to || to>today()) {
+        return send(res,400,{message:'오늘까지의 올바른 ERP 조회 기간을 선택하세요.'});
+      }
+      const token=process.pid+':'+randomUUID();
+      if (maintenanceRange?.status==='running' || !erpLock.claim(token)) {
+        return send(res,409,{message:'ERP 조회 또는 갱신이 이미 진행 중입니다.'});
+      }
+      const selected=url.searchParams.get('scope')==='factory' ? teams.filter(t=>t.factory===team.factory) : [team];
+      const job={status:'running',from,to,done:0,total:((Date.parse(to)-Date.parse(from))/86400000+1)*selected.length,
+        saved:0,skipped:0,unverified:0,warnings:[],current:'',cancel:false};
+      maintenanceRange=job;
+      void runMaintenanceRange(job,selected,token);
+      return send(res,202,job);
+    }
     if (req.method === 'POST' && ['/api/refresh','/api/login'].includes(url.pathname)) {
       if (req.headers.origin !== origin || req.headers['x-dashboard-action'] !== '1') return send(res,403,{});
       if (url.pathname === '/api/refresh' && req.headers['x-dashboard-schedule'] === '1') {
@@ -577,13 +644,70 @@ async function createDashboard(team) {
     }
     send(res,404,{});
   }
-  return {handle,refreshPlanning};
+  return {handle,refreshPlanning,planDowntimeDays,refreshDowntimeDay};
 }
 
 const dashboards = new Map();
 async function dashboard(team) {
   if (!dashboards.has(team.id)) dashboards.set(team.id,createDashboard(team));
   return dashboards.get(team.id);
+}
+
+let maintenanceRange;
+async function runMaintenanceRange(job,selected,token) {
+  try {
+    let page;
+    async function openPage() {
+      const config=await readJson(configPath);
+      if (config.adapter!=='ksystem-work-report') throw new Error('K-System ERP 조회 설정을 확인하세요.');
+      const context=await getErpContext();
+      page=await openErpLoginPage(context,config.url);
+      const ready=page.locator('#btnDashboard');
+      if (!await ready.isVisible()) {
+        job.current='전용 Chrome에서 ERP 로그인 대기 중';
+        const deadline=Date.now()+5*60*1000;
+        while (!job.cancel && !await ready.isVisible()) {
+          if (page.isClosed()) throw new Error('ERP 창이 닫혔습니다. 기간 ERP 조회를 다시 눌러주세요.');
+          if (Date.now()>=deadline) throw new Error('ERP 로그인 대기 시간이 끝났습니다. 로그인 후 다시 조회해 주세요.');
+          await new Promise(resolve=>setTimeout(resolve,1000));
+        }
+      }
+    }
+    for (const team of selected) {
+      const app=await dashboard(team);
+      const plan=app.planDowntimeDays(job.from,job.to);
+      for (let day=job.from;day<=job.to && !job.cancel;day=moveDay(day,1)) {
+        erpLock.renew(token);
+        job.current=team.department+' '+day;
+        const target=plan(day);
+        if (target.known && !target.centers.length) {
+          job.skipped++;
+          job.done++;
+          continue;
+        }
+        let result={saved:false,message:'저장된 워크센터 목록 없음'};
+        if (target.known) {
+          if (!page) await openPage();
+          if (job.cancel) break;
+          job.current=team.department+' '+day;
+          result=await app.refreshDowntimeDay(page,day,target);
+        }
+        job.done++;
+        if (result.saved) job.saved++;
+        if (result.message) {
+          job.unverified++;
+          if (job.warnings.length<10) job.warnings.push(job.current+' · '+result.message);
+        }
+      }
+      if (job.cancel) break;
+    }
+    job.status=job.cancel ? 'canceled' : job.unverified ? 'partial' : 'ok';
+  } catch (error) {
+    job.status='error';
+    job.message=error.code==='ENOENT' ? erpSetupMessage : error.message.split('\n')[0].slice(0,220);
+  } finally {
+    erpLock.release(token);
+  }
 }
 
 let scheduledBatch;

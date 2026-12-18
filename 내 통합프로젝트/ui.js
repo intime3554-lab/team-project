@@ -118,7 +118,7 @@ async function load({background=false} = {}) {
     byId('product-basis').dateTime = selectedDay;
     byId('product-basis').textContent = selectedDay;
     renderDayContext(selectedDay,data.from===selectedDay ? data.priorDay : undefined);
-    void loadAttainment(selectedDay,params,data.metric==='planning' ? data : stockReport,generation);
+    void loadAttainment(selectedDay,params,data.metric==='planning' ? data : stockReport,generation,background);
     byId('from').value ||= stockReport.from ?? '';
     byId('to').value ||= stockReport.to ?? '';
     void loadInlineOverviews(selectedDay,latestOverviewStamp(data));
@@ -417,18 +417,20 @@ function columnTotalRows(rows,metric,workCenter,showDate = false) {
   });
 }
 
-async function loadAttainment(day,params,stockReport,generation) {
+async function loadAttainment(day,params,stockReport,generation,background) {
   const section = byId('attainment');
   const gaps = byId('production-gaps');
   const basis = byId('attainment-basis');
-  basis.textContent = '조회 중';
-  basis.title = '';
-  basis.classList.remove('below-target');
-  byId('defect-value').textContent = '조회 중';
-  byId('defect-basis').textContent = '';
-  byId('defect-records').replaceChildren(node('p','불량 내역 조회 중','empty'));
-  gaps.replaceChildren();
-  section.replaceChildren(node('p',day+' 달성률 조회 중','empty'));
+  if (!background) {
+    basis.textContent = '조회 중';
+    basis.title = '';
+    basis.classList.remove('below-target');
+    byId('defect-value').textContent = '조회 중';
+    byId('defect-basis').textContent = '';
+    byId('defect-records').replaceChildren(node('p','불량 내역 조회 중','empty'));
+    gaps.replaceChildren();
+    section.replaceChildren(node('p',day+' 달성률 조회 중','empty'));
+  }
   try {
     const report = async (metric,from,to=from)=>{
       const query = new URLSearchParams(params);
@@ -450,10 +452,9 @@ async function loadAttainment(day,params,stockReport,generation) {
       section.replaceChildren(node('p','확인된 직전 생산실적이 없습니다.','empty'));
       return;
     }
-    basis.title = '실적 기준일 ' + actualDay;
     basis.closest('article').querySelector('h2 span').textContent = actualDay===previousCalendarDay(day) ? '전일 생산계획 달성률' : '직전 생산계획 달성률';
     void loadCenterBadges(actualDay,generation);
-    void loadDefects(actualDay,generation);
+    void loadDefects(actualDay,generation,background);
     void loadProductionGaps(actualDay,params,generation);
     const [plan,production,shipping] = await Promise.all([
       actualDay>=stockReport.from && actualDay<=stockReport.to ? stockReport : report('planning',actualDay),
@@ -463,9 +464,8 @@ async function loadAttainment(day,params,stockReport,generation) {
     const title = node('time',actualDay,'stock-range');
     title.dateTime = actualDay;
     const cards = node('div','','attainment-cards');
-    section.replaceChildren(title,cards);
+    let basisText='—',basisTitle='실적 기준일 '+actualDay,basisBelow=false;
     const planned = plan.rows.filter(row=>row.day===actualDay);
-    basis.textContent = '—';
     for (const [label,field,actual,actualLabel,planLabel] of [
       ['생산계획 달성률','targetProduction',production,'생산실적','생산계획'],
       ['납품계획 등록 달성률','targetDelivery',shipping,'등록 납품계획','계획일 납품량']
@@ -474,7 +474,7 @@ async function loadAttainment(day,params,stockReport,generation) {
       card.append(node('h4',label));
       cards.append(card);
       const units = new Set([...planned.map(row=>row.unit),...Object.keys(actual.totals)]);
-      if (field==='targetProduction' && units.size>1 && !units.has('EA')) basis.textContent = '단위별 확인';
+      if (field==='targetProduction' && units.size>1 && !units.has('EA')) basisText = '단위별 확인';
       if (!units.size) card.append(node('p','비교할 실적일 데이터가 없습니다.','empty'));
       for (const unit of units) {
         const {sum:target,known} = fieldTotal(planned.filter(row=>row.unit===unit),field);
@@ -483,9 +483,9 @@ async function loadAttainment(day,params,stockReport,generation) {
         const value = rate===null ? '—' : new Intl.NumberFormat('ko-KR',{maximumFractionDigits:1}).format(rate)+'%';
         const belowTarget = rate!==null && rate<100;
         if (field==='targetProduction' && (units.size===1 || unit==='EA')) {
-          basis.textContent = value;
-          basis.classList.toggle('below-target',belowTarget);
-          basis.title += ' · ' + unit;
+          basisText=value;
+          basisBelow=belowTarget;
+          basisTitle+=' · '+unit;
         }
         const ring = node('div','',belowTarget ? 'attainment-ring below-target' : 'attainment-ring');
         ring.style.setProperty('--progress',Math.max(0,Math.min(100,rate??0))+'%');
@@ -500,8 +500,14 @@ async function loadAttainment(day,params,stockReport,generation) {
           known ? '계획 수량 0' : '계획 수량 미수집','empty'));
       }
     }
+    if (basis.textContent!==basisText) basis.textContent=basisText;
+    if (basis.title!==basisTitle) basis.title=basisTitle;
+    basis.classList.toggle('below-target',basisBelow);
+    if (!section.firstElementChild?.isEqualNode(title) || !section.lastElementChild?.isEqualNode(cards)) {
+      section.replaceChildren(title,cards);
+    }
   } catch (error) {
-    if (generation===seq) {
+    if (generation===seq && !background) {
       byId('center-badges').hidden = true;
       basis.textContent = '조회 실패';
       section.replaceChildren(node('p',error.message,'empty'));
@@ -692,7 +698,7 @@ async function loadCenterBadges(day,generation) {
   }
 }
 
-async function loadDefects(day,generation) {
+async function loadDefects(day,generation,background) {
   const value = byId('defect-value');
   const detail = byId('defect-records');
   byId('defect-basis').textContent = day;
@@ -702,9 +708,12 @@ async function loadDefects(day,generation) {
     const data = scopedDefects(await response.json());
     if (generation!==seq) return;
     const amounts = Object.entries(data.totals).map(([unit,count])=>fmt.format(count)+' '+unit);
-    value.textContent = data.available ? amounts.join(' · ') || '등록 없음' : data.error ? '조회 실패' : '미수집';
-    formatCardUnit(value);
-    detail.replaceChildren(node('p',day+' · ERP 불량내역현황 · 탑&앤드 불량 및 양산 Trial 제외','stock-range'));
+    const text=data.available ? amounts.join(' · ') || '등록 없음' : data.error ? '조회 실패' : '미수집';
+    if (value.textContent!==text) {
+      value.textContent=text;
+      formatCardUnit(value);
+    }
+    detail.replaceChildren(node('p',day+' · ERP 불량내역현황','stock-range'));
     if (data.rows.length) detail.append(renderDefectCharts(data.rows,data.centerProduction));
     if (!data.rows.length) detail.append(node('p',data.error ||
       (data.available ? '집계 대상 불량이 없습니다.' : '이 실적일의 불량 내역이 아직 수집되지 않았습니다.'),'empty'));
@@ -717,7 +726,7 @@ async function loadDefects(day,generation) {
     }
     if (data.rows.length && data.error) detail.append(node('p',data.error,'empty'));
   } catch (error) {
-    if (generation!==seq) return;
+    if (generation!==seq || background) return;
     value.textContent = '조회 실패';
     detail.replaceChildren(node('p',error.message,'empty'));
   }
@@ -1999,7 +2008,7 @@ async function loadMonthlyAnalysis() {
               for (const record of entries) {
                 const item = node('li','');
                 item.append(node('strong',summary(record.quantity,unit)),
-                  node('span',record.memo || 'ERP 상세 내용 미등록'));
+                  node('span',record.memo || (/^lot\s*교환$/i.test(name.trim()) ? 'LOT교환' : 'ERP 상세 내용 미등록')));
                 list.append(item);
               }
               group.append(list);
@@ -2551,14 +2560,21 @@ setInterval(() => {
       if(token!==request) return;
       const count=1+(Date.parse(to)-Date.parse(from))/86400000;
       const unique=new Map(),availability=[];
+      let invalidRecords=0;
       for(const {team,downtimeRows} of snapshots) {
-        const days=new Set(downtimeRows.map(r=>r.day));
-        availability.push((factory?team.number+'반 ':'')+(days.size ? days.size+'/'+count+'일' : '자료 없음'));
+        const days=[...new Set(downtimeRows.map(row=>row.day))].sort();
+        const label=factory ? team.number+'반 ' : '';
+        availability.push(label+(days.length
+          ? '저장 '+days.length+'/'+count+'일 ('+days[0]+' ~ '+days.at(-1)+') · 미저장 '+(count-days.length)+'일'
+          : '저장 0/'+count+'일 · 요청 기간 자료 미저장'));
         // Keep repeated records within a team, counting identical shared-center copies once.
         const occurrences=new Map();
         for(const r of downtimeRows) {
           if(r.coverage || !/고장|수리/.test(r.name)) continue;
-          if(!r.workCenter || !Number.isFinite(r.quantity)||r.quantity<0||r.unit!=='분') throw Error();
+          if(!r.workCenter || !Number.isFinite(r.quantity)||r.quantity<0||r.unit!=='분') {
+            invalidRecords++;
+            continue;
+          }
           const key=JSON.stringify([r.day,r.workCenter,r.start,r.end,r.name,r.memo,r.quantity]);
           const n=(occurrences.get(key)??0)+1;
           occurrences.set(key,n);
@@ -2569,12 +2585,59 @@ setInterval(() => {
       records=[...unique.values()];
       scope=factory ? activeTeam.factory+' 전체' : activeTeam.department;
       period=from+' ~ '+to;
-      coverage='기록 보유 '+availability.join(' / ')+' · 저장분 기준';
+      coverage=availability.join(' / ')+' · 저장된 고장·수리 기록 기준'+
+        (invalidRecords ? ' · 시간 또는 워크센터 미확인 '+invalidRecords+'건 제외' : '');
       render();
     } catch {
       if(token===request) el('status').textContent='저장된 비가동 기록 또는 시간 단위를 확인할 수 없습니다.';
     }
   }
+  let rangeTimer;
+  const rangePath='/api/maintenance-range';
+  async function rangeRequest(params) {
+    const response=await teamFetch(rangePath+(params ? '?'+new URLSearchParams(params) : ''),params ? {
+      method:'POST',headers:{'x-dashboard-action':'1'}
+    } : undefined);
+    const result=await response.json();
+    if (!response.ok) throw Error(result.message || 'ERP 조회 상태를 확인할 수 없습니다.');
+    return result;
+  }
+  function showRange(job) {
+    clearTimeout(rangeTimer);
+    const running=job.status==='running';
+    el('erp').disabled=running;
+    el('stop').hidden=!running;
+    el('stop').disabled=Boolean(job.cancel);
+    if (job.status==='idle') return;
+    const labels={running:job.cancel?'중단 요청 · 현재 날짜 처리 중':'ERP 조회 중',ok:'ERP 조회 완료',
+      partial:'ERP 조회 완료 · 일부 미확인',canceled:'ERP 조회 중단',error:'ERP 조회 중 오류'};
+    el('progress').replaceChildren(node('span',[labels[job.status],job.done+'/'+job.total+'일·생산반 처리',
+      job.saved+' 저장',(job.skipped ?? 0)+' 기존 자료 사용',job.unverified+' 미확인',job.current,job.message].filter(Boolean).join(' · ')));
+    if (job.warnings?.length) {
+      const detail=node('details','');
+      detail.append(node('summary','미확인 내역 · 최대 10건'));
+      for (const warning of job.warnings) detail.append(node('div',warning));
+      el('progress').append(detail);
+    }
+    if (running) rangeTimer=setTimeout(()=>void pollRange(),1500);
+    else void analyze();
+  }
+  async function pollRange() {
+    try { showRange(await rangeRequest()); }
+    catch { rangeTimer=setTimeout(()=>void pollRange(),3000); }
+  }
+  el('erp').onclick=async()=>{
+    if (!el('filter').reportValidity()) return;
+    el('erp').disabled=true;
+    el('progress').textContent='ERP 조회 준비 중…';
+    try { showRange(await rangeRequest({from:el('from').value,to:el('to').value,scope:el('scope').value})); }
+    catch (error) {el('progress').textContent=error.message;el('erp').disabled=false;}
+  };
+  el('stop').onclick=async()=>{
+    try {showRange(await rangeRequest({cancel:'1'}));}
+    catch (error) {el('progress').textContent=error.message;}
+  };
+  void pollRange();
   el('scope').onchange=analyze;
   el('filter').onsubmit=e=>{e.preventDefault();void analyze()};
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
